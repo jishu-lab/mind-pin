@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { UNCLASSIFIED } from '../src/constants';
+import type { Note } from '../src/types';
+import { safeJsonForScript } from '../src/util/json';
+import { parseQuickNoteMessage, parseSidebarMessage } from '../src/views/messages';
+import { renderQuickNoteHtml } from '../src/views/quick-note/document';
+import { buildQuickNoteState } from '../src/views/quick-note/state';
+import { renderSidebarHtml } from '../src/views/sidebar/document';
+import { statusBarPresentation } from '../src/views/status-text';
+import { buildSidebar } from '../src/store/grouping';
+
+test('quick note defaults to the current branch and restores a draft or an existing note', () => {
+  const fresh = buildQuickNoteState({
+    revision: 1,
+    note: null,
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    returnFile: 'auth.service.ts',
+    isMac: false,
+  });
+  assert.equal(fresh.text, '');
+  assert.equal(fresh.scope, 'feat/auth-flow');
+  assert.equal(fresh.priority, 'none');
+  assert.equal(fresh.remind, false);
+  assert.equal(fresh.interval, '30min');
+  assert.equal(fresh.saveHint, 'Ctrl+Enter');
+  assert.deepEqual(fresh.scopes.map((scope) => scope.id), ['feat/auth-flow', UNCLASSIFIED]);
+
+  const detached = buildQuickNoteState({
+    revision: 1,
+    note: null,
+    draft: null,
+    currentBranch: UNCLASSIFIED,
+    notes: [],
+    defaultInterval: '2h',
+    returnFile: null,
+    isMac: true,
+  });
+  assert.equal(detached.scope, UNCLASSIFIED);
+  assert.equal(detached.interval, '2h');
+  assert.equal(detached.saveHint, 'Cmd+Enter');
+
+  const draft = buildQuickNoteState({
+    revision: 2,
+    note: null,
+    draft: {
+      text: 'Hold this thought',
+      scope: UNCLASSIFIED,
+      priority: 'low',
+      tag: 'API',
+      remind: true,
+      interval: 'tomorrow',
+      updatedAt: '2026-12-18T17:00:00.000Z',
+    },
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    returnFile: 'auth.service.ts',
+    isMac: false,
+  });
+  assert.equal(draft.text, 'Hold this thought');
+  assert.equal(draft.editing, false);
+  assert.equal(draft.interval, 'tomorrow');
+  assert.equal(draft.tag, 'API');
+
+  const existing = sampleNote();
+  const editing = buildQuickNoteState({
+    revision: 3,
+    note: existing,
+    draft: draftFromNowhere(),
+    currentBranch: 'main',
+    notes: [existing, sampleNote({ id: 'other', scope: 'fix/cart-totals', tag: 'UX' })],
+    defaultInterval: '30min',
+    returnFile: 'auth.service.ts',
+    isMac: false,
+  });
+  assert.equal(editing.editing, true);
+  assert.equal(editing.scope, 'feat/auth-flow');
+  assert.equal(editing.priority, 'high');
+  assert.equal(editing.remind, true);
+  assert.equal(editing.interval, '1h');
+  assert.deepEqual(editing.scopes.map((scope) => scope.id), ['main', UNCLASSIFIED, 'feat/auth-flow', 'fix/cart-totals']);
+  assert.deepEqual(editing.tags, ['Billing', 'UX']);
+});
+
+test('webview html uses a nonce CSP and escapes note text', () => {
+  const attack = '</script><img src=x onerror=alert(1)>';
+  const state = buildQuickNoteState({
+    revision: 1,
+    note: null,
+    draft: {
+      text: attack,
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: false,
+      interval: '30min',
+      updatedAt: '2026-12-18T17:00:00.000Z',
+    },
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    returnFile: 'auth.service.ts',
+    isMac: false,
+  });
+  const html = renderQuickNoteHtml({
+    nonce: 'nonce-value',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state,
+  });
+  assert.match(html, /default-src 'none'/);
+  assert.match(html, /style-src 'nonce-nonce-value'/);
+  assert.match(html, /script-src 'nonce-nonce-value'/);
+  assert.equal(html.includes('unsafe-inline'), false);
+  assert.equal(html.includes(attack), false);
+  assert.match(html, /\\u003c\/script>/);
+  assert.match(html, /What's on your mind\?/);
+  assert.match(html, /Nothing here is required/);
+
+  const sidebar = renderSidebarHtml({
+    nonce: 'side',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/sidebar.js',
+    state: {
+      captureHint: 'Ctrl+Alt+N',
+      expanded: [],
+      model: buildSidebar([sampleNote({ text: attack })], {
+        currentBranch: 'feat/auth-flow',
+        scopeFilter: 'all',
+        tagFilter: null,
+        sort: 'priority',
+        now: new Date('2026-12-18T18:00:00.000Z'),
+      }),
+    },
+  });
+  assert.equal(sidebar.includes(attack), false);
+  assert.match(sidebar, /nonce-side/);
+  assert.match(safeJsonForScript({ text: attack }), /\\u003c/);
+});
+
+test('status bar count uses the warning treatment only when a high-priority note is open', () => {
+  assert.deepEqual(statusBarPresentation(0, 0, true), {
+    text: '$(note) 0 Notes',
+    warning: false,
+    tooltip: 'MindPin — 0 open notes. Click to capture a note.',
+    ariaLabel: 'MindPin, 0 open notes',
+  });
+  assert.equal(statusBarPresentation(3, 0, true).warning, false);
+  const high = statusBarPresentation(3, 1, true);
+  assert.equal(high.text, '$(note) 3 Notes · 1 High');
+  assert.equal(high.warning, true);
+  assert.equal(statusBarPresentation(3, 1, false).warning, false);
+  assert.equal(statusBarPresentation(3, 1, false).text, '$(note) 3 Notes');
+});
+
+test('webview messages with unexpected shapes are ignored', () => {
+  assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: false, interval: '30min' } })?.type, 'save');
+  assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', priority: 'urgent' } }), null);
+  assert.deepEqual(parseSidebarMessage({ type: 'filter', scope: 'branch' }), { type: 'filter', scope: 'branch' });
+  assert.equal(parseSidebarMessage({ type: 'filter', scope: 'remote' }), null);
+  assert.deepEqual(parseSidebarMessage({ type: 'snooze', id: 'a', minutes: 30 }), { type: 'snooze', id: 'a', minutes: 30 });
+  assert.equal(parseSidebarMessage({ type: 'snooze', id: 'a', minutes: 15 }), null);
+  assert.equal(parseSidebarMessage(null), null);
+});
+
+function sampleNote(overrides: Partial<Note> = {}): Note {
+  return {
+    id: 'note-1',
+    text: 'Check Stripe webhook retry timeout on 504s',
+    scope: 'feat/auth-flow',
+    priority: 'high',
+    tag: 'Billing',
+    reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T18:00:00.000Z' },
+    createdAt: '2026-12-18T17:04:00.000Z',
+    updatedAt: '2026-12-18T17:04:00.000Z',
+    completedAt: null,
+    snoozedUntil: null,
+    ...overrides,
+  };
+}
+
+function draftFromNowhere() {
+  return {
+    text: 'ignored while editing',
+    scope: UNCLASSIFIED,
+    priority: 'none' as const,
+    remind: false,
+    interval: '30min' as const,
+    updatedAt: '2026-12-18T17:00:00.000Z',
+  };
+}

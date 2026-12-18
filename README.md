@@ -167,8 +167,12 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 | `mindpin.reminders.showNoteText` | `true` | Includes the note text in the toast. When off, the toast keeps its title and actions and omits the note lines, for a shared screen or a call. The overflow hint in the mockup points at this setting. |
 | `mindpin.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `30min`, `1h`, `2h`, `tomorrow`. |
 | `mindpin.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
+| `mindpin.reminders.onWorkspaceOpen` | `true` | Shows one toast after startup when any note is still open. |
+| `mindpin.reminders.onBranchSwitch` | `true` | Shows one toast when the Git branch changes and that branch has open notes. |
 
 Snooze lengths stay **30m** and **1h**, matching the toast buttons. The toast lists at most two note lines.
+
+**Workspace open and branch switch.** These two toasts use the same single-note and multi-note layouts. They quote the open notes on the new branch, or the open notes in the workspace at startup. A note's schedule moves forward only when that reminder was already due, so an awareness toast does not delay the next real reminder. MindPin will not stack a second toast for the same notes while one is already on screen, and a branch toast will not repeat for that branch within the next minute and a half. Turning `mindpin.reminders.enabled` off stops all of these toasts. The sidebar, the status bar, and Quick Note stay available.
 
 ## UX Mockups
 
@@ -260,3 +264,33 @@ The reminder scheduler is in-process. It reads `nextAt` from this file, shows th
 Phase 2 adds an anchor in the code: right-click a file, or right-click a specific line, and attach the same kind of note to that spot. In the editor it shows up as an inline thread, in the spirit of a GitHub pull-request comment, built on VS Code's Comments API (`CommentController` and comment threads on a document range). The note remains one MindPin item and still appears in the sidebar and in reminders.
 
 This is explicitly deferred. v1 does not register comment controllers, does not add editor or explorer context-menu commands, and does not store a URI or a line range. Leaving that out keeps the first release to capture, the sidebar, and reminders.
+
+## Development & Local Testing
+
+From the repository root:
+
+```bash
+npm install
+npm run compile
+npm test
+npm run lint
+```
+
+`npm run compile` typechecks and bundles the extension with esbuild. `npm run build` bundles only. `npm run watch` rebuilds while you edit.
+
+### Extension Development Host
+
+1. Open this folder in VS Code.
+2. Press **F5**. The **Run MindPin** launch configuration builds the extension and opens an Extension Development Host.
+3. In that window, open a folder that is a Git repository.
+4. Click the **Notes** status bar pill, or press `Ctrl+Alt+N` (`Cmd+Alt+N` on macOS), and save a note.
+5. Open the MindPin icon in the Activity Bar. The note is grouped under the current branch.
+6. Arm a reminder, or check out a branch that already has open notes, and confirm the toast quotes the note.
+
+### Package
+
+```bash
+npx @vscode/vsce package
+```
+
+This writes a `.vsix` in the repository root. Install it locally with **Extensions: Install from VSIX…**. Build output and `.vsix` files are gitignored.

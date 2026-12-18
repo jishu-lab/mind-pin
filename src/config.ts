@@ -1,0 +1,51 @@
+import { INTERVALS } from './constants';
+import type { IntervalId } from './types';
+
+export interface MindPinConfig {
+  remindersEnabled: boolean;
+  showNoteText: boolean;
+  defaultInterval: IntervalId;
+  onWorkspaceOpen: boolean;
+  onBranchSwitch: boolean;
+  highPriorityAccent: boolean;
+}
+
+export const DEFAULT_CONFIG: MindPinConfig = {
+  remindersEnabled: true,
+  showNoteText: true,
+  defaultInterval: '30min',
+  onWorkspaceOpen: true,
+  onBranchSwitch: true,
+  highPriorityAccent: true,
+};
+
+const INTERVAL_IDS = new Set<string>(INTERVALS.map((item) => item.id));
+
+export function isIntervalId(value: unknown): value is IntervalId {
+  return typeof value === 'string' && INTERVAL_IDS.has(value);
+}
+
+export function readConfig(get: (section: string) => unknown): MindPinConfig {
+  const reminders = objectSection(get('mindpin.reminders'));
+  const statusBar = objectSection(get('mindpin.statusBar'));
+  const interval = reminders.defaultInterval;
+  return {
+    remindersEnabled: booleanOr(reminders.enabled, DEFAULT_CONFIG.remindersEnabled),
+    showNoteText: booleanOr(reminders.showNoteText, DEFAULT_CONFIG.showNoteText),
+    defaultInterval: isIntervalId(interval) ? interval : DEFAULT_CONFIG.defaultInterval,
+    onWorkspaceOpen: booleanOr(reminders.onWorkspaceOpen, DEFAULT_CONFIG.onWorkspaceOpen),
+    onBranchSwitch: booleanOr(reminders.onBranchSwitch, DEFAULT_CONFIG.onBranchSwitch),
+    highPriorityAccent: booleanOr(statusBar.showHighPriorityAccent, DEFAULT_CONFIG.highPriorityAccent),
+  };
+}
+
+function objectSection(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
