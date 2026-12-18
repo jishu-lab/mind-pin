@@ -261,9 +261,25 @@ The reminder scheduler is in-process. It reads `nextAt` from this file, shows th
 
 ## Phase 2 Roadmap
 
+Phase 2 has two additions. Both stay out of v1 so the first release stays capture, the sidebar, and reminders.
+
+### Inline file and line comments
+
 Phase 2 adds an anchor in the code: right-click a file, or right-click a specific line, and attach the same kind of note to that spot. In the editor it shows up as an inline thread, in the spirit of a GitHub pull-request comment, built on VS Code's Comments API (`CommentController` and comment threads on a document range). The note remains one MindPin item and still appears in the sidebar and in reminders.
 
 This is explicitly deferred. v1 does not register comment controllers, does not add editor or explorer context-menu commands, and does not store a URI or a line range. Leaving that out keeps the first release to capture, the sidebar, and reminders.
+
+### Cross-device note synchronization
+
+Phase 2 also has to find a low-friction way to sync the same notes across devices. The capture step should not grow a sign-in, a second app, or a new thing to remember. Local `notes.json` stays the source of truth while a machine is offline, and a later sync fills in what the other devices wrote.
+
+Options to evaluate, and keep or drop based on how little they ask of the person using MindPin:
+
+- **VS Code Settings Sync, or syncing through `globalState`.** Notes would travel with the editor profile the person already uses. This needs a check that workspace-scoped notes do not leak into the wrong folder, and that a machine with no network still reads and writes the local file.
+- **A private GitHub Gist.** One secret gist per person, updated from the local document. This needs a quiet GitHub sign-in, conflict handling when two machines edit before either has synced, and a way to keep the gist private.
+- **A small cloud sync of our own.** Possible if the first two cannot keep notes private and still feel invisible. It would have to stay optional, store as little as the note document, and never block capture when it is unreachable.
+
+Whichever option wins has to preserve three things: privacy (notes are not public and are not used for anything else), offline-first local storage (the sidebar and reminders work with no account and no network), and zero cognitive load (no new syntax, no required setup to capture a note, and no dialog in the path of Quick Note). v1 does not sync. It only reads and writes the local JSON file.
 
 ## Development & Local Testing
 
