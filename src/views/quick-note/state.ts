@@ -1,0 +1,92 @@
+import { UNCLASSIFIED } from '../../constants';
+import type { IntervalId, Note, NoteDraft } from '../../types';
+import { intervalIdOf } from '../../reminders/interval';
+import { isOpen } from '../../reminders/schedule';
+import { scopeLabel } from '../../util/text';
+import type { QuickNoteState } from '../messages';
+
+export function buildQuickNoteState(input: {
+  revision: number;
+  note: Note | null;
+  draft: NoteDraft | null;
+  currentBranch: string;
+  notes: readonly Note[];
+  defaultInterval: IntervalId;
+  returnFile: string | null;
+  isMac: boolean;
+}): QuickNoteState {
+  const source = input.note
+    ? {
+        text: input.note.text,
+        scope: input.note.scope,
+        priority: input.note.priority,
+        tag: input.note.tag ?? null,
+        remind: input.note.reminder !== null,
+        interval: input.note.reminder ? intervalIdOf(input.note.reminder) : input.defaultInterval,
+      }
+    : input.draft
+      ? {
+          text: input.draft.text,
+          scope: input.draft.scope,
+          priority: input.draft.priority,
+          tag: input.draft.tag ?? null,
+          remind: input.draft.remind,
+          interval: input.draft.interval,
+        }
+      : {
+          text: '',
+          scope: input.currentBranch,
+          priority: 'none' as const,
+          tag: null,
+          remind: false,
+          interval: input.defaultInterval,
+        };
+
+  return {
+    revision: input.revision,
+    editing: input.note !== null,
+    text: source.text,
+    scope: source.scope,
+    priority: source.priority,
+    tag: source.tag,
+    remind: source.remind,
+    interval: source.interval,
+    scopes: scopeOptions(input.currentBranch, input.notes, source.scope),
+    tags: tagOptions(input.notes, source.tag),
+    returnFile: input.returnFile,
+    saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
+  };
+}
+
+function scopeOptions(currentBranch: string, notes: readonly Note[], selected: string): { id: string; label: string }[] {
+  const ids: string[] = [];
+  const add = (id: string) => {
+    if (!ids.includes(id)) {
+      ids.push(id);
+    }
+  };
+  if (currentBranch !== UNCLASSIFIED) {
+    add(currentBranch);
+  }
+  add(UNCLASSIFIED);
+  for (const note of notes) {
+    if (isOpen(note)) {
+      add(note.scope);
+    }
+  }
+  add(selected);
+  return ids.map((id) => ({ id, label: scopeLabel(id) }));
+}
+
+function tagOptions(notes: readonly Note[], selected: string | null): string[] {
+  const tags = new Set<string>();
+  for (const note of notes) {
+    if (note.tag) {
+      tags.add(note.tag);
+    }
+  }
+  if (selected) {
+    tags.add(selected);
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b));
+}

@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { UNCLASSIFIED } from '../src/constants';
+import { buildSidebar } from '../src/store/grouping';
+import { notesFilePath } from '../src/store/paths';
+import { input, tempDir, testStore } from './helpers';
+
+test('notes file lives under mindpin/ and falls back to global storage', () => {
+  assert.equal(notesFilePath(undefined, '/global'), path.join('/global', 'mindpin', 'notes.json'));
+  assert.equal(notesFilePath('/workspace', '/global'), path.join('/workspace', 'mindpin', 'notes.json'));
+});
+
+test('store creates, updates, completes, deletes, and restores notes', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    let tick = new Date('2026-12-18T17:00:00.000Z');
+    let count = 0;
+    const store = testStore(path.join(dir, 'mindpin', 'notes.json'), {
+      now: () => tick,
+      newId: () => `id-${++count}`,
+    });
+    await store.load();
+
+    const created = await store.create(input({ priority: 'high', tag: '#Billing', remind: true, interval: '1h' }));
+    assert.equal(created.id, 'id-1');
+    assert.equal(created.tag, 'Billing');
+    assert.equal(created.scope, 'feat/auth-flow');
+    assert.equal(created.reminder?.kind, 'every');
+    assert.equal(created.reminder?.everyMinutes, 60);
+    assert.equal(created.completedAt, null);
+
+    tick = new Date('2026-12-18T17:05:00.000Z');
+    const updated = await store.update(created.id, input({
+      text: 'Check Stripe webhook retry timeout on 504s — Ravi mentioned staging',
+      priority: 'high',
+      tag: 'Billing',
+      remind: true,
+      interval: '1h',
+    }));
+    assert.equal(updated.createdAt, created.createdAt);
+    assert.equal(updated.reminder?.nextAt, created.reminder?.nextAt);
+    assert.match(updated.text, /Ravi/);
+
+    const completed = await store.complete(created.id);
+    assert.ok(completed.completedAt);
+    assert.equal(store.openNotes().length, 0);
+    assert.equal(store.notes().length, 1);
+
+    const removed = await store.remove(created.id);
+    assert.equal(store.notes().length, 0);
+    await store.restore(removed);
+    assert.equal(store.get(created.id)?.text, removed.text);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('blank text is rejected and does not create a file entry', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const store = testStore(path.join(dir, 'notes.json'));
+    await store.load();
+    await assert.rejects(() => store.create(input({ text: '   \n' })));
+    assert.equal(store.notes().length, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('empty scope and Unclassified fall back to unclassified without rewriting other notes', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const store = testStore(path.join(dir, 'notes.json'), { newId: sequentialIds() });
+    await store.load();
+    const loose = await store.create(input({ text: 'Write ADR for caching layer', scope: '' }));
+    const labeled = await store.create(input({ text: 'Update Node version in CI', scope: 'Unclassified' }));
+    const branched = await store.create(input({ text: 'Ask Ravi if staging Redis TTL changed', scope: 'feat/auth-flow' }));
+    assert.equal(loose.scope, UNCLASSIFIED);
+    assert.equal(labeled.scope, UNCLASSIFIED);
+    await store.move(branched.id, 'fix/cart-totals');
+    assert.equal(store.get(loose.id)?.scope, UNCLASSIFIED);
+    assert.equal(store.get(branched.id)?.scope, 'fix/cart-totals');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('priority and recency sorting, tag filtering, and branch scoping keep every open note', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    let tick = new Date(2026, 11, 16, 12, 0, 0);
+    const store = testStore(path.join(dir, 'notes.json'), {
+      now: () => tick,
+      newId: sequentialIds(),
+    });
+    await store.load();
+    tick = new Date(2026, 11, 18, 17, 4, 0);
+    await store.create(input({ text: 'Check Stripe webhook retry timeout on 504s', priority: 'high', tag: 'Billing' }));
+    tick = new Date(2026, 11, 18, 16, 6, 0);
+    await store.create(input({ text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium', tag: 'API' }));
+    tick = new Date(2026, 11, 17, 15, 0, 0);
+    await store.create(input({ text: 'Double-check error toast copy on login', priority: 'none', tag: 'UX' }));
+    tick = new Date(2026, 11, 16, 12, 0, 0);
+    await store.create(input({ text: 'Update Node version in CI pipeline before release', scope: UNCLASSIFIED, priority: 'high', tag: 'DevOps' }));
+    tick = new Date(2026, 11, 14, 12, 0, 0);
+    await store.create(input({ text: 'Write ADR for caching layer', scope: UNCLASSIFIED, priority: 'none' }));
+    tick = new Date(2026, 11, 18, 12, 0, 0);
+    await store.create(input({ text: 'Confirm cart total rounding', scope: 'fix/cart-totals', priority: 'low', tag: 'Billing' }));
+    await store.create(input({ text: 'Second cart note', scope: 'fix/cart-totals', priority: 'low' }));
+
+    const now = new Date(2026, 11, 18, 17, 6, 0);
+    const all = buildSidebar(store.notes(), {
+      currentBranch: 'feat/auth-flow',
+      scopeFilter: 'all',
+      tagFilter: null,
+      sort: 'priority',
+      now,
+    });
+    assert.deepEqual(all.counts, { all: 7, branch: 3, unclassified: 2 });
+    assert.ok(all.pinned);
+    assert.deepEqual(all.pinned?.notes.map((note) => note.priority), ['high', 'medium', 'none']);
+    assert.equal(all.pinned?.notes[0]?.title, 'Check Stripe webhook retry timeout on 504s');
+    assert.equal(all.pinned?.notes[0]?.relativeTime, '2m ago');
+    assert.equal(all.pinned?.notes[1]?.relativeTime, '1h ago');
+    assert.equal(all.pinned?.notes[2]?.relativeTime, 'Yesterday');
+    assert.equal(all.unclassified?.notes[0]?.relativeTime, '2d ago');
+    assert.equal(all.unclassified?.notes[1]?.relativeTime, '4d ago');
+    assert.equal(all.others?.branches[0]?.scope, 'fix/cart-totals');
+    assert.equal(all.others?.branches[0]?.count, 2);
+    assert.deepEqual(all.tags, ['API', 'Billing', 'DevOps', 'UX']);
+
+    const byTag = buildSidebar(store.notes(), {
+      currentBranch: 'feat/auth-flow',
+      scopeFilter: 'all',
+      tagFilter: 'Billing',
+      sort: 'priority',
+      now,
+    });
+    assert.deepEqual(byTag.counts, all.counts);
+    assert.equal(byTag.pinned?.count, 1);
+    assert.equal(byTag.others?.branches[0]?.count, 1);
+
+    const branchOnly = buildSidebar(store.notes(), {
+      currentBranch: 'feat/auth-flow',
+      scopeFilter: 'branch',
+      tagFilter: null,
+      sort: 'recency',
+      now,
+    });
+    assert.equal(branchOnly.unclassified, null);
+    assert.equal(branchOnly.others, null);
+    assert.deepEqual(branchOnly.pinned?.notes.map((note) => note.title.startsWith('Check') || note.title.startsWith('Ask') || note.title.startsWith('Double')), [true, true, true]);
+    assert.ok(Date.parse(branchOnly.pinned?.notes[0]?.createdAt ?? '') > Date.parse(branchOnly.pinned?.notes[1]?.createdAt ?? ''));
+
+    const switched = buildSidebar(store.notes(), {
+      currentBranch: 'main',
+      scopeFilter: 'all',
+      tagFilter: null,
+      sort: 'priority',
+      now,
+    });
+    assert.equal(switched.pinned?.count, 0);
+    assert.equal(switched.others?.branches.some((branch) => branch.scope === 'feat/auth-flow'), true);
+    assert.equal(store.notes().find((note) => note.scope === 'feat/auth-flow')?.scope, 'feat/auth-flow');
+
+    const currentNote = all.pinned?.notes[0];
+    assert.deepEqual(currentNote?.moveTargets.map((target) => target.id), [UNCLASSIFIED]);
+    const otherNote = all.others?.branches[0]?.notes[0];
+    assert.deepEqual(otherNote?.moveTargets.map((target) => target.id), [UNCLASSIFIED, 'feat/auth-flow']);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('persistence is atomic and round-trips the documented document', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'mindpin', 'notes.json');
+    const store = testStore(file, {
+      now: () => new Date('2026-12-18T17:04:00.000Z'),
+      newId: () => 'b7e1c2a0-4f0a-4a1e-9c2d-6a0e9f2b1c33',
+    });
+    await store.load();
+    await store.create(input({
+      text: 'Check Stripe webhook retry timeout on 504s — Ravi mentioned staging might be timing out early.',
+      priority: 'high',
+      tag: 'Billing',
+      remind: true,
+      interval: '1h',
+    }));
+    const files = await readdir(path.join(dir, 'mindpin'));
+    assert.deepEqual(files, ['notes.json']);
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { version: number; notes: Array<Record<string, unknown>> };
+    assert.equal(saved.version, 1);
+    assert.equal(saved.notes[0]?.priority, 'high');
+    assert.equal(saved.notes[0]?.scope, 'feat/auth-flow');
+    assert.equal((saved.notes[0]?.reminder as { everyMinutes: number }).everyMinutes, 60);
+    assert.equal(saved.notes[0]?.completedAt, null);
+
+    const reloaded = testStore(file);
+    await reloaded.load();
+    assert.equal(reloaded.notes()[0]?.tag, 'Billing');
+    await reloaded.setDraft({
+      text: 'A draft thought',
+      scope: 'feat/auth-flow',
+      priority: 'low',
+      remind: false,
+      interval: '30min',
+      updatedAt: '2026-12-18T17:10:00.000Z',
+    });
+    const again = testStore(file);
+    await again.load();
+    assert.equal(again.draft()?.text, 'A draft thought');
+    await again.clearDraft();
+    assert.equal(again.draft(), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a corrupt notes file is preserved and does not block a fresh store', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    await writeFile(file, '{', 'utf8');
+    const store = testStore(file);
+    await store.load();
+    assert.match(store.loadWarning ?? '', /could not read/);
+    assert.equal(store.notes().length, 0);
+    const names = await readdir(dir);
+    assert.equal(names.some((name) => name.startsWith('notes.json.corrupt-')), true);
+  } finally {
+    await cleanup();
+  }
+});
+
+function sequentialIds(): () => string {
+  let count = 0;
+  return () => `id-${++count}`;
+}

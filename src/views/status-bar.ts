@@ -1,0 +1,67 @@
+import * as vscode from 'vscode';
+import type { MindPinConfig } from '../config';
+import type { NoteStore } from '../store/note-store';
+import { statusBarPresentation } from './status-text';
+
+export class StatusBarController implements vscode.Disposable {
+  private readonly item: vscode.StatusBarItem;
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly disposables: vscode.Disposable[] = [];
+
+  constructor(
+    private readonly store: NoteStore,
+    private readonly config: () => MindPinConfig,
+  ) {
+    // The Git branch item uses priority 100, which places this pill immediately to its right.
+    this.item = vscode.window.createStatusBarItem('mindpin.notes', vscode.StatusBarAlignment.Left, 99);
+    this.item.name = 'MindPin';
+    this.item.command = 'mindpin.openQuickNote';
+    this.item.show();
+    this.disposables.push(this.item);
+    this.render();
+  }
+
+  refresh(): void {
+    if (this.flashTimer) {
+      return;
+    }
+    this.render();
+  }
+
+  flash(message: string): void {
+    if (this.flashTimer) {
+      clearTimeout(this.flashTimer);
+    }
+    this.item.text = `$(check) ${message}`;
+    this.item.tooltip = message;
+    this.item.backgroundColor = undefined;
+    this.item.color = undefined;
+    this.flashTimer = setTimeout(() => {
+      this.flashTimer = undefined;
+      this.render();
+    }, 1600);
+  }
+
+  dispose(): void {
+    if (this.flashTimer) {
+      clearTimeout(this.flashTimer);
+    }
+    this.disposables.forEach((item) => item.dispose());
+  }
+
+  private render(): void {
+    const open = this.store.openNotes();
+    const high = open.filter((note) => note.priority === 'high').length;
+    const presentation = statusBarPresentation(open.length, high, this.config().highPriorityAccent);
+    this.item.text = presentation.text;
+    this.item.tooltip = presentation.tooltip;
+    this.item.accessibilityInformation = { label: presentation.ariaLabel, role: 'button' };
+    if (presentation.warning) {
+      this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+      this.item.color = new vscode.ThemeColor('statusBarItem.warningForeground');
+    } else {
+      this.item.backgroundColor = undefined;
+      this.item.color = undefined;
+    }
+  }
+}

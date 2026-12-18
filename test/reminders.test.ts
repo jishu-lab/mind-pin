@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { test } from 'node:test';
+import { DEFAULT_CONFIG, readConfig } from '../src/config';
+import type { MindPinConfig } from '../src/config';
+import { UNCLASSIFIED } from '../src/constants';
+import { ReminderController, type ReminderHost } from '../src/reminders/controller';
+import { ACTION_LABEL, bundleNotes, toastDetail } from '../src/reminders/bundle';
+import { computeNextAt, reminderLabel } from '../src/reminders/interval';
+import { advanceReminder, dueNotes, snoozeReminder } from '../src/reminders/schedule';
+import { NoteStore } from '../src/store/note-store';
+import type { Note, NoteInput } from '../src/types';
+import { input, tempDir } from './helpers';
+
+test('intervals: repeating offsets and tomorrow at 09:00 local on the next day', () => {
+  const afternoon = new Date(2026, 11, 18, 17, 4, 0);
+  assert.equal(computeNextAt('30min', afternoon).getTime() - afternoon.getTime(), 30 * 60_000);
+  assert.equal(computeNextAt('1h', afternoon).getTime() - afternoon.getTime(), 60 * 60_000);
+  assert.equal(computeNextAt('2h', afternoon).getTime() - afternoon.getTime(), 120 * 60_000);
+  const tomorrow = computeNextAt('tomorrow', afternoon);
+  assert.equal(tomorrow.getFullYear(), 2026);
+  assert.equal(tomorrow.getMonth(), 11);
+  assert.equal(tomorrow.getDate(), 19);
+  assert.equal(tomorrow.getHours(), 9);
+  assert.equal(tomorrow.getMinutes(), 0);
+
+  const morning = new Date(2026, 11, 18, 8, 15, 0);
+  const stillTomorrow = computeNextAt('tomorrow', morning);
+  assert.equal(stillTomorrow.getDate(), 19);
+  assert.equal(stillTomorrow.getHours(), 9);
+
+  const yearEnd = computeNextAt('tomorrow', new Date(2026, 11, 31, 22, 0, 0));
+  assert.equal(yearEnd.getMonth(), 0);
+  assert.equal(yearEnd.getDate(), 1);
+  assert.equal(yearEnd.getHours(), 9);
+});
+
+test('firing and snoozing keep the chosen interval and clear a one-shot', () => {
+  const now = new Date('2026-12-18T18:00:00.000Z');
+  const repeating = note({
+    reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T17:00:00.000Z' },
+    snoozedUntil: '2026-12-18T17:30:00.000Z',
+  });
+  const advanced = advanceReminder(repeating, now);
+  assert.equal(advanced.reminder?.everyMinutes, 60);
+  assert.equal(advanced.reminder?.nextAt, new Date(now.getTime() + 60 * 60_000).toISOString());
+  assert.equal(advanced.snoozedUntil, null);
+
+  const snoozed = snoozeReminder(repeating, 30, now);
+  assert.equal(snoozed.reminder?.everyMinutes, 60);
+  assert.equal(snoozed.reminder?.nextAt, new Date(now.getTime() + 30 * 60_000).toISOString());
+  assert.equal(snoozed.snoozedUntil, snoozed.reminder?.nextAt);
+  assert.equal(reminderLabel(snoozed.reminder), 'Every 1 hour');
+
+  const once = note({ reminder: { kind: 'once', nextAt: '2026-12-18T17:00:00.000Z' } });
+  assert.equal(advanceReminder(once, now).reminder, null);
+  assert.deepEqual(
+    dueNotes(
+      [
+        repeating,
+        note({ id: 'done', completedAt: now.toISOString() }),
+        note({ id: 'later', reminder: { kind: 'every', everyMinutes: 30, nextAt: '2026-12-19T17:00:00.000Z' } }),
+      ],
+      now,
+    ).map((item) => item.id),
+    ['n1'],
+  );
+});
+
+test('toasts quote note text, bundle overflow, and drop previews when asked', () => {
+  const stripe = note({
+    id: 'stripe',
+    text: 'Check Stripe webhook retry timeout on 504s',
+    priority: 'high',
+    tag: 'Billing',
+    reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T17:00:00.000Z' },
+  });
+  const ravi = note({
+    id: 'ravi',
+    text: 'Ask Ravi if staging Redis TTL changed',
+    priority: 'medium',
+    tag: 'API',
+    scope: 'feat/auth-flow',
+    reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T17:00:00.000Z' },
+  });
+  const extra = note({
+    id: 'extra',
+    text: 'Double-check error toast copy on login',
+    priority: 'none',
+    reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T17:00:00.000Z' },
+  });
+  const single = bundleNotes([ravi], { trigger: 'schedule', showNoteText: true });
+  assert.equal(single.title, 'Project Notes · Reminder');
+  assert.deepEqual(single.lines, ['Ask Ravi if staging Redis TTL changed — feat/auth-flow · API']);
+  assert.equal(single.overflow, null);
+  assert.deepEqual(single.actions.map((action) => ACTION_LABEL[action]), ['Mark Done', 'Snooze 30m', 'Open']);
+
+  const multi = bundleNotes([extra, stripe, ravi], { trigger: 'schedule', showNoteText: true });
+  assert.equal(multi.title, 'Project Notes · 1h Reminder');
+  assert.equal(multi.lines.length, 2);
+  assert.match(multi.lines[0] ?? '', /High · Check Stripe webhook retry timeout on 504s \(feat\/auth-flow\)/);
+  assert.match(multi.lines[1] ?? '', /Medium · Ask Ravi if staging Redis TTL changed/);
+  assert.equal(multi.overflow, '+ 1 more note · Turn off previews in Settings');
+  assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Snooze 1h']);
+  assert.match(toastDetail(multi) ?? '', /more note/);
+
+  const twoExtra = bundleNotes([stripe, ravi, extra, note({ id: 'four', priority: 'low' })], {
+    trigger: 'schedule',
+    showNoteText: true,
+  });
+  assert.equal(twoExtra.overflow, '+ 2 more notes · Turn off previews in Settings');
+
+  const hidden = bundleNotes([stripe, ravi, extra], { trigger: 'schedule', showNoteText: false });
+  assert.deepEqual(hidden.lines, []);
+  assert.equal(hidden.overflow, null);
+  assert.equal(hidden.title, 'Project Notes · 1h Reminder');
+  assert.equal(toastDetail(hidden), undefined);
+
+  const mixed = bundleNotes(
+    [stripe, note({ id: 'tomorrow', reminder: { kind: 'once', nextAt: '2026-12-19T17:00:00.000Z' }, priority: 'low' })],
+    { trigger: 'schedule', showNoteText: true },
+  );
+  assert.equal(mixed.title, 'Project Notes · Reminder');
+
+  const plain = bundleNotes([note({ reminder: null, text: 'No reminder here' })], {
+    trigger: 'branch',
+    showNoteText: true,
+  });
+  assert.deepEqual(plain.actions, ['markDone', 'open']);
+});
+
+test('scheduled, workspace, and branch reminders do not stack', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    let now = new Date('2026-12-18T18:00:00.000Z');
+    let id = 0;
+    const store = new NoteStore(path.join(dir, 'notes.json'), {
+      now: () => now,
+      newId: () => `note-${++id}`,
+    });
+    await store.load();
+    await store.create(sample({ text: 'Check Stripe webhook retry timeout on 504s', priority: 'high', remind: true, interval: '1h' }));
+    await store.create(sample({ text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium', tag: 'API', remind: true, interval: '1h' }));
+    await store.create(sample({ text: 'Kept on another branch', scope: 'fix/cart-totals', remind: true, interval: '1h' }));
+    now = new Date('2026-12-18T19:30:00.000Z');
+
+    const shown: string[] = [];
+    let nextAction: 'snooze30' | 'markDone' | undefined;
+    const host = fakeHost(store, () => now, (model) => {
+      shown.push(model.title);
+      const action = nextAction;
+      nextAction = undefined;
+      return action;
+    });
+    const controller = new ReminderController(host);
+
+    await controller.onWorkspaceOpen();
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0], 'Project Notes · Reminder');
+    await controller.onWorkspaceOpen();
+    await controller.tick();
+    assert.equal(shown.length, 1);
+
+    await controller.onBranchObserved('feat/auth-flow');
+    const beforeSwitch = store.notes().map((item) => item.scope);
+    await controller.onBranchObserved('fix/cart-totals');
+    assert.equal(shown.length, 2);
+    assert.deepEqual(store.notes().map((item) => item.scope), beforeSwitch);
+
+    const branchToastAt = now.getTime();
+    now = new Date(branchToastAt + 30_000);
+    await controller.onBranchObserved('main');
+    await controller.onBranchObserved('fix/cart-totals');
+    assert.equal(shown.length, 2);
+
+    now = new Date(branchToastAt + 91_000);
+    await controller.onBranchObserved('feat/auth-flow');
+    assert.equal(shown.length, 3);
+    await controller.onBranchObserved(UNCLASSIFIED);
+    assert.equal(shown.length, 3);
+
+    host.configValue = { ...DEFAULT_CONFIG, remindersEnabled: false };
+    now = new Date('2026-12-18T21:00:00.000Z');
+    await controller.tick();
+    assert.equal(shown.length, 3);
+
+    host.configValue = { ...DEFAULT_CONFIG, showNoteText: false };
+    await controller.tick();
+    assert.equal(shown.at(-1), 'Project Notes · 1h Reminder');
+    assert.equal(host.lastModel?.lines.length, 0);
+
+    nextAction = 'snooze30';
+    now = new Date('2026-12-18T22:00:01.000Z');
+    await controller.tick();
+    const snoozed = store.openNotes()[0];
+    assert.equal(snoozed?.reminder?.everyMinutes, 60);
+    assert.equal(snoozed?.snoozedUntil, new Date(now.getTime() + 30 * 60_000).toISOString());
+
+    nextAction = 'markDone';
+    now = new Date(Date.parse(snoozed?.snoozedUntil ?? now.toISOString()) + 1000);
+    await controller.tick();
+    assert.ok(store.notes().some((item) => item.completedAt));
+  } finally {
+    await cleanup();
+  }
+});
+
+test('resolving HEAD during startup is not a branch switch', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const now = new Date('2026-12-18T19:30:00.000Z');
+    const store = new NoteStore(path.join(dir, 'notes.json'), { now: () => now, newId: () => 'startup-note' });
+    await store.load();
+    await store.create(sample({ remind: true, interval: '1h' }));
+    let toasts = 0;
+    const controller = new ReminderController({
+      now: () => now,
+      config: () => ({ ...DEFAULT_CONFIG }),
+      openNotes: () => store.openNotes(),
+      advanceDue: (ids, at) => store.advanceDue(ids, at),
+      snooze: (ids, minutes, at) => store.snooze(ids, minutes, at),
+      complete: async (id) => {
+        await store.complete(id);
+      },
+      showToast: async () => {
+        toasts += 1;
+        return undefined;
+      },
+      focusNotes() {
+        return undefined;
+      },
+      openNote() {
+        return undefined;
+      },
+    });
+    await controller.onBranchObserved(UNCLASSIFIED);
+    await controller.onBranchObserved('feat/auth-flow');
+    assert.equal(toasts, 0);
+    await controller.onBranchObserved('fix/cart-totals');
+    await controller.onBranchObserved('feat/auth-flow');
+    assert.equal(toasts, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('settings fall back when a value is missing or unknown', () => {
+  assert.deepEqual(readConfig(() => undefined), DEFAULT_CONFIG);
+  const custom = readConfig((section) => {
+    if (section === 'mindpin.reminders') {
+      return { enabled: false, showNoteText: false, defaultInterval: 'tomorrow', onBranchSwitch: false, onWorkspaceOpen: false };
+    }
+    if (section === 'mindpin.statusBar') {
+      return { showHighPriorityAccent: false };
+    }
+    return undefined;
+  });
+  assert.equal(custom.remindersEnabled, false);
+  assert.equal(custom.defaultInterval, 'tomorrow');
+  assert.equal(custom.highPriorityAccent, false);
+  assert.equal(readConfig(() => ({ defaultInterval: 'weekly' })).defaultInterval, '30min');
+});
+
+function note(overrides: Partial<Note>): Note {
+  return {
+    id: 'n1',
+    text: 'Check Stripe webhook retry timeout on 504s',
+    scope: 'feat/auth-flow',
+    priority: 'none',
+    reminder: { kind: 'every', everyMinutes: 30, nextAt: '2026-12-18T17:00:00.000Z' },
+    createdAt: '2026-12-18T17:00:00.000Z',
+    updatedAt: '2026-12-18T17:00:00.000Z',
+    completedAt: null,
+    snoozedUntil: null,
+    ...overrides,
+  };
+}
+
+function sample(overrides: Partial<NoteInput> = {}): NoteInput {
+  return input({ remind: true, interval: '1h', ...overrides });
+}
+
+function fakeHost(
+  store: NoteStore,
+  now: () => Date,
+  onToast: (model: ReturnType<typeof bundleNotes>) => 'snooze30' | 'markDone' | undefined,
+): ReminderHost & { configValue: MindPinConfig; lastModel?: ReturnType<typeof bundleNotes> } {
+  const host = {
+    configValue: { ...DEFAULT_CONFIG },
+    lastModel: undefined as ReturnType<typeof bundleNotes> | undefined,
+    now,
+    config: () => host.configValue,
+    openNotes: () => store.openNotes(),
+    advanceDue: (ids: readonly string[], at: Date) => store.advanceDue(ids, at),
+    snooze: (ids: readonly string[], minutes: number, at: Date) => store.snooze(ids, minutes, at),
+    complete: async (id: string) => {
+      await store.complete(id);
+    },
+    showToast: async (model: ReturnType<typeof bundleNotes>) => {
+      host.lastModel = model;
+      return onToast(model);
+    },
+    focusNotes() {
+      return undefined;
+    },
+    openNote() {
+      return undefined;
+    },
+  };
+  return host;
+}
