@@ -52,6 +52,7 @@ export function buildQuickNoteState(input: {
   return {
     revision: input.revision,
     editing: input.note !== null,
+    completed: input.note !== null && input.note.completedAt !== null,
     text: source.text,
     scope: source.scope,
     priority: source.priority,
@@ -64,6 +65,15 @@ export function buildQuickNoteState(input: {
     returnFile: input.returnFile,
     saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
   };
+}
+
+export function quickNoteCompletionControl(
+  state: Pick<QuickNoteState, 'editing' | 'completed'>,
+): 'markDone' | 'reopen' | null {
+  if (!state.editing) {
+    return null;
+  }
+  return state.completed ? 'reopen' : 'markDone';
 }
 
 function scopeOptions(currentBranch: string, notes: readonly Note[], selected: string): { id: string; label: string }[] {

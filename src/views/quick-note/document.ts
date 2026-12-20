@@ -1,6 +1,7 @@
 import { QUICK_NOTE_CSS } from './style';
 import { renderDocument } from '../html';
 import type { QuickNoteState } from '../messages';
+import { quickNoteCompletionControl } from './state';
 
 const NOTE_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 2.5h7.2L13.5 6v7.5a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1zm6.8 1.2V6H13L9.8 3.7zM4.5 8h7v1.2h-7V8zm0 2.4h5v1.2h-5V10.4z"></path></svg>`;
 
@@ -10,6 +11,9 @@ export function renderQuickNoteHtml(options: {
   scriptUri: string;
   state: QuickNoteState;
 }): string {
+  const completion = quickNoteCompletionControl(options.state);
+  const markDoneHidden = completion === 'markDone' ? '' : ' hidden';
+  const reopenHidden = completion === 'reopen' ? '' : ' hidden';
   const body = `<main class="canvas">
   <form class="card" id="note-form" autocomplete="off">
     <div class="card-head">
@@ -59,6 +63,8 @@ export function renderQuickNoteHtml(options: {
     <div class="footer">
       <p id="return-line">Esc to close · returns right back to the editor</p>
       <div class="actions">
+        <button type="button" id="mark-done" class="secondary"${markDoneHidden}>Mark Done</button>
+        <button type="button" id="reopen" class="secondary"${reopenHidden}>Reopen</button>
         <button type="button" id="cancel" class="secondary">Cancel</button>
         <button type="button" id="save" class="primary">Save Note <span id="save-hint" class="hint">Ctrl+Enter</span></button>
       </div>

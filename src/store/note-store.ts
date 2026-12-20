@@ -101,6 +101,20 @@ export class NoteStore {
     });
   }
 
+  reopen(id: string): Promise<Note> {
+    return this.mutate((now) => {
+      const index = this.indexOf(id);
+      const existing = this.document.notes[index];
+      const next: Note = {
+        ...existing,
+        completedAt: null,
+        updatedAt: now.toISOString(),
+      };
+      this.document.notes[index] = next;
+      return next;
+    });
+  }
+
   remove(id: string): Promise<Note> {
     return this.mutate(() => {
       const index = this.indexOf(id);

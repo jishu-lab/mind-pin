@@ -1,11 +1,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { PingNotesConfig } from '../../config';
-import type { NoteInput } from '../../types';
 import { createNonce } from '../../util/nonce';
-import { draftFromInput, type NoteStore } from '../../store/note-store';
-import type { DraftPayload } from '../messages';
+import type { NoteStore } from '../../store/note-store';
 import { parseQuickNoteMessage } from '../messages';
+import { applyQuickNoteMessage } from './actions';
 import { renderQuickNoteHtml } from './document';
 import { buildQuickNoteState } from './state';
 
@@ -126,34 +125,17 @@ export class QuickNotePanel implements vscode.Disposable {
       this.postState();
       return;
     }
-    if (parsed.type === 'draft') {
-      if (!this.editingId) {
-        await this.store.setDraft(draftFromInput(toInput(parsed.draft), new Date()));
-      }
+    const result = await applyQuickNoteMessage(this.store, this.editingId, parsed);
+    if (result.status === 'invalid') {
+      this.panel?.webview.postMessage({ type: 'invalid', message: result.message });
       return;
     }
-    if (parsed.type === 'cancel') {
-      if (!this.editingId) {
-        await this.store.setDraft(draftFromInput(toInput(parsed.draft), new Date()));
+    if (result.status === 'closed') {
+      if (result.flash) {
+        this.flash(result.flash);
       }
       this.panel?.dispose();
-      return;
     }
-    const input = toInput(parsed.draft);
-    try {
-      if (this.editingId && this.store.get(this.editingId)) {
-        await this.store.update(this.editingId, input);
-      } else {
-        await this.store.create(input);
-        await this.store.clearDraft();
-      }
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'PingNotes could not save that note.';
-      this.panel?.webview.postMessage({ type: 'invalid', message: detail });
-      return;
-    }
-    this.flash('Note saved');
-    this.panel?.dispose();
   }
 
   private captureAnchor(): void {
@@ -189,16 +171,4 @@ export class QuickNotePanel implements vscode.Disposable {
         () => undefined,
       );
   }
-}
-
-function toInput(draft: DraftPayload): NoteInput {
-  return {
-    text: draft.text,
-    scope: draft.scope,
-    priority: draft.priority,
-    tag: draft.tag,
-    remind: draft.remind,
-    interval: draft.interval,
-    customMinutes: draft.customMinutes,
-  };
 }

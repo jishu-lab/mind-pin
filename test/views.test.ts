@@ -5,7 +5,7 @@ import type { Note } from '../src/types';
 import { safeJsonForScript } from '../src/util/json';
 import { parseQuickNoteMessage, parseSidebarMessage } from '../src/views/messages';
 import { renderQuickNoteHtml } from '../src/views/quick-note/document';
-import { buildQuickNoteState } from '../src/views/quick-note/state';
+import { buildQuickNoteState, quickNoteCompletionControl } from '../src/views/quick-note/state';
 import { renderSidebarHtml } from '../src/views/sidebar/document';
 import { dueReminderBackground, dueStatusBarPresentation, statusBarPresentation } from '../src/views/status-text';
 import { buildSidebar } from '../src/store/grouping';
@@ -29,6 +29,9 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(fresh.remind, true);
   assert.equal(fresh.interval, '30min');
   assert.equal(fresh.saveHint, 'Ctrl+Enter');
+  assert.equal(fresh.editing, false);
+  assert.equal(fresh.completed, false);
+  assert.equal(quickNoteCompletionControl(fresh), null);
   assert.deepEqual(fresh.scopes.map((scope) => scope.id), ['feat/auth-flow', UNCLASSIFIED]);
 
   const detached = buildQuickNoteState({
@@ -83,6 +86,8 @@ test('quick note defaults to the current branch and restores a draft or an exist
     isMac: false,
   });
   assert.equal(editing.editing, true);
+  assert.equal(editing.completed, false);
+  assert.equal(quickNoteCompletionControl(editing), 'markDone');
   assert.equal(editing.scope, 'feat/auth-flow');
   assert.equal(editing.priority, 'high');
   assert.equal(editing.remind, true);
@@ -102,6 +107,87 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(silent.remind, false);
   assert.deepEqual(editing.scopes.map((scope) => scope.id), ['main', UNCLASSIFIED, 'feat/auth-flow', 'fix/cart-totals']);
   assert.deepEqual(editing.tags, ['Billing', 'UX']);
+
+  const done = buildQuickNoteState({
+    revision: 5,
+    note: sampleNote({ completedAt: '2026-12-18T18:00:00.000Z' }),
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  assert.equal(done.editing, true);
+  assert.equal(done.completed, true);
+  assert.equal(quickNoteCompletionControl(done), 'reopen');
+});
+
+test('quick note footer shows Mark Done or Reopen only for an existing note', () => {
+  const fresh = renderQuickNoteHtml({
+    nonce: 'n',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state: buildQuickNoteState({
+      revision: 1,
+      note: null,
+      draft: null,
+      currentBranch: 'feat/auth-flow',
+      notes: [],
+      defaultInterval: '30min',
+      defaultCustomMinutes: 10,
+      returnFile: null,
+      isMac: false,
+    }),
+  });
+  assert.match(fresh, /id="mark-done"[^>]*hidden[^>]*>Mark Done</);
+  assert.match(fresh, /id="reopen"[^>]*hidden[^>]*>Reopen</);
+  assert.match(fresh, /--vscode-button-secondaryBackground/);
+
+  const openNote = sampleNote();
+  const editingState = buildQuickNoteState({
+    revision: 2,
+    note: openNote,
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [openNote],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  const editing = renderQuickNoteHtml({
+    nonce: 'n',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state: editingState,
+  });
+  assert.equal(quickNoteCompletionControl(editingState), 'markDone');
+  assert.match(editing, /id="mark-done" class="secondary">Mark Done</);
+  assert.match(editing, /id="reopen"[^>]*hidden[^>]*>Reopen</);
+
+  const doneNote = sampleNote({ completedAt: '2026-12-18T18:10:00.000Z' });
+  const viewingDoneState = buildQuickNoteState({
+    revision: 3,
+    note: doneNote,
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [doneNote],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  const viewingDone = renderQuickNoteHtml({
+    nonce: 'n',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state: viewingDoneState,
+  });
+  assert.equal(quickNoteCompletionControl(viewingDoneState), 'reopen');
+  assert.match(viewingDone, /id="mark-done"[^>]*hidden[^>]*>Mark Done</);
+  assert.match(viewingDone, /id="reopen" class="secondary">Reopen</);
 });
 
 test('webview html uses a nonce CSP and escapes note text', () => {
@@ -217,6 +303,9 @@ test('webview messages with unexpected shapes are ignored', () => {
   assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: true, interval: 'custom', customMinutes: 7 } })?.type, 'save');
   assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: true, interval: '1min' } })?.type, 'save');
   assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', priority: 'urgent' } }), null);
+  assert.equal(parseQuickNoteMessage({ type: 'markDone', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: false, interval: '30min' } })?.type, 'markDone');
+  assert.equal(parseQuickNoteMessage({ type: 'reopen', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: true, interval: '1h' } })?.type, 'reopen');
+  assert.equal(parseQuickNoteMessage({ type: 'markDone' }), null);
   assert.deepEqual(parseSidebarMessage({ type: 'filter', scope: 'branch' }), { type: 'filter', scope: 'branch' });
   assert.equal(parseSidebarMessage({ type: 'filter', scope: 'remote' }), null);
   assert.deepEqual(parseSidebarMessage({ type: 'snooze', id: 'a', minutes: 30 }), { type: 'snooze', id: 'a', minutes: 30 });

@@ -20,6 +20,7 @@ export interface DraftPayload {
 export interface QuickNoteState {
   revision: number;
   editing: boolean;
+  completed: boolean;
   text: string;
   scope: string;
   priority: Priority;
@@ -37,7 +38,9 @@ export type QuickNoteToHost =
   | { type: 'ready' }
   | { type: 'save'; draft: DraftPayload }
   | { type: 'cancel'; draft: DraftPayload }
-  | { type: 'draft'; draft: DraftPayload };
+  | { type: 'draft'; draft: DraftPayload }
+  | { type: 'markDone'; draft: DraftPayload }
+  | { type: 'reopen'; draft: DraftPayload };
 
 export interface SidebarViewState {
   model: SidebarModel;
@@ -70,7 +73,13 @@ export function parseQuickNoteMessage(value: unknown): QuickNoteToHost | null {
   if (message.type === 'ready') {
     return { type: 'ready' };
   }
-  if (message.type === 'save' || message.type === 'cancel' || message.type === 'draft') {
+  if (
+    message.type === 'save' ||
+    message.type === 'cancel' ||
+    message.type === 'draft' ||
+    message.type === 'markDone' ||
+    message.type === 'reopen'
+  ) {
     const draft = parseDraft(message.draft);
     if (!draft) {
       return null;

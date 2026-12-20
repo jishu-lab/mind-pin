@@ -85,6 +85,10 @@ test('store creates, updates, completes, deletes, and restores notes', async () 
     assert.ok(completed.completedAt);
     assert.equal(store.openNotes().length, 0);
     assert.equal(store.notes().length, 1);
+    const reopened = await store.reopen(created.id);
+    assert.equal(reopened.completedAt, null);
+    assert.equal(store.openNotes().length, 1);
+    await store.complete(created.id);
 
     const removed = await store.remove(created.id);
     assert.equal(store.notes().length, 0);

@@ -210,7 +210,7 @@ textarea:focus {
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
 }
-.actions { display: flex; gap: 8px; flex-shrink: 0; }
+.actions { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .actions button {
   height: 28px;
   border: none;
@@ -220,6 +220,7 @@ textarea:focus {
   align-items: center;
   gap: 8px;
 }
+.actions button[hidden] { display: none; }
 .actions button:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 2px;

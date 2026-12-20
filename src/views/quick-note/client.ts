@@ -39,6 +39,8 @@ function boot(): void {
   const saveHint = required<HTMLElement>('save-hint');
   const priorityDot = required<HTMLElement>('priority-dot');
   const scopeWrap = required<HTMLElement>('scope-wrap');
+  const markDoneButton = required<HTMLButtonElement>('mark-done');
+  const reopenButton = required<HTMLButtonElement>('reopen');
 
   let state = readState();
   let addingTag = false;
@@ -129,6 +131,7 @@ function boot(): void {
       : 'Esc to close · returns right back to the editor';
     syncPriority();
     syncScope();
+    syncCompletionButtons(next);
     showValidation('');
     text.focus();
   };
@@ -152,6 +155,22 @@ function boot(): void {
   const cancel = () => {
     window.clearTimeout(draftTimer);
     post({ type: 'cancel', draft: payload() });
+  };
+
+  const finishExisting = (type: 'markDone' | 'reopen') => {
+    const draft = payload();
+    if (!draft.text.trim()) {
+      showValidation('Write a few words before saving.');
+      text.focus();
+      return;
+    }
+    if (draft.remind && draft.interval === 'custom' && !validCustomMinutes(draft.customMinutes)) {
+      showValidation('Enter a whole number of minutes from 1 to 10080.');
+      customMinutes.focus();
+      return;
+    }
+    window.clearTimeout(draftTimer);
+    post({ type, draft });
   };
 
   text.addEventListener('input', () => {
@@ -195,6 +214,8 @@ function boot(): void {
   customMinutes.addEventListener('input', scheduleDraft);
   required<HTMLButtonElement>('save').addEventListener('click', save);
   required<HTMLButtonElement>('cancel').addEventListener('click', cancel);
+  markDoneButton.addEventListener('click', () => finishExisting('markDone'));
+  reopenButton.addEventListener('click', () => finishExisting('reopen'));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -220,6 +241,11 @@ function boot(): void {
 
   function syncCustom(): void {
     customWrap.hidden = interval.value !== 'custom';
+  }
+
+  function syncCompletionButtons(next: QuickNoteState): void {
+    markDoneButton.hidden = !(next.editing && !next.completed);
+    reopenButton.hidden = !(next.editing && next.completed);
   }
 
   apply(state);

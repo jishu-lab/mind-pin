@@ -54,11 +54,12 @@ Quick Note is a webview editor tab titled **Quick Note**:
 - The text area is focused as soon as the tab opens. Placeholder: "What's on your mind?"
 - The footer reads "Esc to close · returns right back to {file}", using the previous editor's filename.
 - **Cancel** is the secondary button. **Save Note** is the primary button and shows the `Ctrl+Enter` hint.
-- Save, Cancel, and Esc all dispose the tab immediately. There is no second confirmation step. Focus returns to the previous text editor and the selection that was active when Quick Note opened.
-- **Save Note** and `Ctrl+Enter` require non-whitespace text. Every metadata field can stay at its default.
-- Opening an existing note from the sidebar or from a toast uses this same tab, filled in with that note. Saving updates it in place.
+- When an existing open note is in the tab, **Mark Done** sits beside **Cancel** and **Save Note**. A completed note shows **Reopen** in that same place. A new note does not show either button.
+- Save, Cancel, Mark Done, Reopen, and Esc all dispose the tab immediately. There is no second confirmation step. Focus returns to the previous text editor and the selection that was active when Quick Note opened.
+- **Save Note**, **Mark Done**, **Reopen**, and `Ctrl+Enter` require non-whitespace text. Every metadata field can stay at its default.
+- Opening an existing note from the sidebar or from a toast uses this same tab, filled in with that note. Saving updates it in place. **Mark Done** saves any edits, completes the note, and stops its reminder. **Reopen** saves any edits and returns the note to the open list.
 
-Tab order inside the card is the text area, Scope, Priority, Tag, Remind me, the interval, the Custom minutes field when it is visible, Cancel, then Save Note. Esc closes from any of those controls.
+Tab order inside the card is the text area, Scope, Priority, Tag, Remind me, the interval, the Custom minutes field when it is visible, Mark Done or Reopen when that button is shown, Cancel, then Save Note. Esc closes from any of those controls.
 
 ### Capture Fields
 
