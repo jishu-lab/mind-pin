@@ -6,7 +6,16 @@ import type { PingNotesConfig } from '../src/config';
 import { UNCLASSIFIED } from '../src/constants';
 import { ReminderController, type ReminderHost } from '../src/reminders/controller';
 import { ACTION_LABEL, bundleNotes, toastDetail, toastMessage } from '../src/reminders/bundle';
-import { computeNextAt, normalizeCustomMinutes, reminderLabel } from '../src/reminders/interval';
+import {
+  buildReminder,
+  computeNextAt,
+  formatOnceLabel,
+  intervalIdOf,
+  localDateValue,
+  localTimeValue,
+  normalizeCustomMinutes,
+  reminderLabel,
+} from '../src/reminders/interval';
 import { clampTimerDelay } from '../src/reminders/delay';
 import { MAX_TIMER_MS } from '../src/constants';
 import { advanceReminder, dueNotes, snoozeReminder } from '../src/reminders/schedule';
@@ -48,6 +57,27 @@ test('intervals: repeating offsets and tomorrow at 09:00 local on the next day',
   assert.equal(yearEnd.getMonth(), 0);
   assert.equal(yearEnd.getDate(), 1);
   assert.equal(yearEnd.getHours(), 9);
+});
+
+test('picked local date and time become a one-off nextAt', () => {
+  const from = new Date(2026, 11, 20, 15, 30, 0);
+  const next = computeNextAt('date', from, null, { remindDate: '2026-12-24', remindTime: '14:45' });
+  assert.equal(next.getFullYear(), 2026);
+  assert.equal(next.getMonth(), 11);
+  assert.equal(next.getDate(), 24);
+  assert.equal(next.getHours(), 14);
+  assert.equal(next.getMinutes(), 45);
+  const reminder = buildReminder('date', from, null, { remindDate: '2026-12-24', remindTime: '09:00' });
+  assert.equal(reminder.kind, 'once');
+  assert.equal(reminder.everyMinutes, undefined);
+  assert.equal(localDateValue(new Date(reminder.nextAt)), '2026-12-24');
+  assert.equal(localTimeValue(new Date(reminder.nextAt)), '09:00');
+  assert.equal(intervalIdOf(reminder, from), 'date');
+  assert.equal(formatOnceLabel(reminder.nextAt, from), 'Dec 24');
+  assert.equal(formatOnceLabel(next.toISOString(), from), 'Dec 24 14:45');
+  const tomorrowMorning = buildReminder('tomorrow', from);
+  assert.equal(intervalIdOf(tomorrowMorning, from), 'tomorrow');
+  assert.equal(reminderLabel(tomorrowMorning, from), 'Tomorrow');
 });
 
 test('firing and snoozing keep the chosen interval and clear a one-shot', () => {

@@ -102,7 +102,8 @@
             "1h",
             "2h",
             "tomorrow",
-            "custom"
+            "custom",
+            "date"
           ],
           "enumDescriptions": [
             "Every 1 minute",
@@ -112,7 +113,8 @@
             "Every 1 hour",
             "Every 2 hours",
             "Once, at 9:00 AM local time on the next calendar day",
-            "A custom number of minutes from pingnotes.reminders.customMinutes"
+            "A custom number of minutes from pingnotes.reminders.customMinutes",
+            "Once, on a chosen local date and time"
           ],
           "default": "30min",
           "scope": "window",

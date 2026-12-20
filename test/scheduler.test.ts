@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { DEFAULT_CONFIG } from '../src/config';
 import { ReminderService, type ReminderTimers } from '../src/reminders/service';
 import { nextReminderAt } from '../src/reminders/delay';
+import { localDateValue, localTimeValue } from '../src/reminders/interval';
 import { NoteStore } from '../src/store/note-store';
 import { input, tempDir } from './helpers';
 
@@ -155,6 +156,41 @@ test('an open toast does not block a different note, and the same note does not 
 test('Close and a dismissed toast leave the next interval unchanged', async () => {
   await assertDismissKeepsInterval(undefined);
   await assertDismissKeepsInterval('Close');
+});
+
+test('closing a one-off date reminder does not fire it again', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const clock = new FakeClock(new Date('2026-12-20T09:00:00.000Z'));
+    const store = new NoteStore(path.join(dir, 'notes.json'), {
+      now: () => clock.now(),
+      newId: () => 'date-note',
+    });
+    await store.load();
+    const notices: string[] = [];
+    const service = startService(store, clock, notices, async () => 'Close');
+    const fireAt = new Date(clock.now().getTime() + 60 * 60_000);
+    await store.create(input({
+      text: 'Date reminder closes cleanly',
+      remind: true,
+      interval: 'date',
+      remindDate: localDateValue(fireAt),
+      remindTime: localTimeValue(fireAt),
+    }));
+    await clock.settle();
+    assert.equal(store.get('date-note')?.reminder?.kind, 'once');
+    await clock.advance(60 * 60_000);
+    await waitFor(() => notices.length === 1);
+    assert.match(notices[0] ?? '', /Date reminder closes cleanly/);
+    assert.equal(store.get('date-note')?.reminder, null);
+    await clock.advance(30 * 60_000);
+    await clock.settle();
+    assert.equal(notices.length, 1);
+    assert.equal(service.pendingDelayMs, undefined);
+    service.dispose();
+  } finally {
+    await cleanup();
+  }
 });
 
 test('custom minutes outside 1 to 10080 are rejected', async () => {

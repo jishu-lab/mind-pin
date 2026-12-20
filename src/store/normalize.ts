@@ -2,7 +2,7 @@ import { DOCUMENT_VERSION } from '../constants';
 import type { IntervalId, Note, NoteDocument, NoteDraft, NoteReminder, Priority } from '../types';
 import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
 import { isIntervalId } from '../config';
-import { normalizeCustomMinutes } from '../reminders/interval';
+import { normalizeCustomMinutes, normalizeRemindDate, normalizeRemindTime } from '../reminders/interval';
 
 export function emptyDocument(): NoteDocument {
   return { version: DOCUMENT_VERSION, notes: [] };
@@ -92,6 +92,14 @@ function normalizeDraft(raw: unknown): NoteDraft | null {
   const customMinutes = normalizeCustomMinutes(source.customMinutes);
   if (customMinutes) {
     draft.customMinutes = customMinutes;
+  }
+  const remindDate = normalizeRemindDate(source.remindDate);
+  const remindTime = normalizeRemindTime(source.remindTime);
+  if (remindDate) {
+    draft.remindDate = remindDate;
+  }
+  if (remindTime) {
+    draft.remindTime = remindTime;
   }
   return draft;
 }

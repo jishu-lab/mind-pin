@@ -14,6 +14,10 @@ export function renderQuickNoteHtml(options: {
   const completion = quickNoteCompletionControl(options.state);
   const markDoneHidden = completion === 'markDone' ? '' : ' hidden';
   const reopenHidden = completion === 'reopen' ? '' : ' hidden';
+  const dateHidden = options.state.remind && options.state.interval === 'date' ? '' : ' hidden';
+  const remindDate = /^\d{4}-\d{2}-\d{2}$/.test(options.state.remindDate) ? options.state.remindDate : '';
+  const remindTime = /^\d{2}:\d{2}$/.test(options.state.remindTime) ? options.state.remindTime : '09:00';
+  const todayDate = /^\d{4}-\d{2}-\d{2}$/.test(options.state.todayDate) ? options.state.todayDate : '';
   const body = `<main class="canvas">
   <form class="card" id="note-form" autocomplete="off">
     <div class="card-head">
@@ -58,6 +62,10 @@ export function renderQuickNoteHtml(options: {
       <label class="custom-interval" id="custom-interval" hidden>
         <input id="custom-minutes" type="number" min="1" max="10080" step="1" inputmode="numeric" aria-label="Custom reminder minutes">
         <span>min</span>
+      </label>
+      <label class="date-interval" id="date-interval"${dateHidden}>
+        <input id="remind-date" type="date" min="${todayDate}" value="${remindDate}" aria-label="Reminder date">
+        <input id="remind-time" type="time" value="${remindTime}" aria-label="Reminder time">
       </label>
     </div>
     <div class="footer">

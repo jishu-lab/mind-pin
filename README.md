@@ -89,6 +89,7 @@ All metadata is optional. The only content is the sentence the person wrote.
 | Every 2 hours | Repeating, 120 minutes. |
 | Tomorrow | Once, at 09:00 local time on the next calendar day. |
 | Custom… | Repeating, any whole number of minutes from 1 to 10080. The minutes field appears beside the dropdown. |
+| Pick a date… | Once, on a chosen local date and time. The date and time fields appear only while this option is selected and Remind me is checked. The date defaults to tomorrow and the time defaults to 09:00. |
 
 The interval dropdown in the mockups shows **Every 30 min** on a new note and **Every 1 hour** when a reminder is already armed.
 
@@ -166,7 +167,7 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 | --- | --- | --- |
 | `pingnotes.reminders.enabled` | `true` | Turns scheduled toasts on or off. Notes, the sidebar, and the status bar stay available when this is off. |
 | `pingnotes.reminders.showNoteText` | `true` | Includes the note text in the toast. When off, the toast keeps its title and actions and omits the note lines, for a shared screen or a call. The overflow hint in the mockup points at this setting. |
-| `pingnotes.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`. |
+| `pingnotes.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`, `date`. |
 | `pingnotes.reminders.customMinutes` | `10` | Minutes used when the default interval is `custom`, and the starting value of the Custom minutes field. Whole minutes from 1 to 10080. |
 | `pingnotes.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
 | `pingnotes.reminders.onWorkspaceOpen` | `true` | Shows a toast for each open note after startup. |

@@ -3,7 +3,15 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { IntervalId, Note, NoteDocument, NoteDraft, NoteInput, Priority } from '../types';
 import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
-import { buildReminder, intervalIdOf, minutesForInterval, reminderMatches } from '../reminders/interval';
+import {
+  buildReminder,
+  computeNextAt,
+  intervalIdOf,
+  minutesForInterval,
+  normalizeRemindDate,
+  normalizeRemindTime,
+  reminderMatches,
+} from '../reminders/interval';
 import { advanceReminder, snoozeReminder } from '../reminders/schedule';
 import { emptyDocument, normalizeDocument } from './normalize';
 
@@ -201,6 +209,14 @@ export class NoteStore {
         if (typeof draft.customMinutes === 'number') {
           this.document.draft.customMinutes = draft.customMinutes;
         }
+        const remindDate = normalizeRemindDate(draft.remindDate);
+        const remindTime = normalizeRemindTime(draft.remindTime);
+        if (remindDate) {
+          this.document.draft.remindDate = remindDate;
+        }
+        if (remindTime) {
+          this.document.draft.remindTime = remindTime;
+        }
       } else {
         this.document.draft = null;
       }
@@ -248,10 +264,16 @@ export class NoteStore {
     if (input.interval === 'custom' && !minutesForInterval('custom', input.customMinutes)) {
       throw new Error('Enter a whole number of minutes from 1 to 10080.');
     }
-    if (existing?.reminder && reminderMatches(existing.reminder, input.interval, input.customMinutes)) {
+    if (existing?.reminder && reminderMatches(existing.reminder, input.interval, input.customMinutes, input, now)) {
       return { reminder: structuredClone(existing.reminder), snoozedUntil: existing.snoozedUntil };
     }
-    return { reminder: buildReminder(input.interval, now, input.customMinutes), snoozedUntil: null };
+    if (input.interval === 'date') {
+      const next = computeNextAt('date', now, input.customMinutes, input);
+      if (next.getTime() <= now.getTime()) {
+        throw new Error('Pick a future date and time.');
+      }
+    }
+    return { reminder: buildReminder(input.interval, now, input.customMinutes, input), snoozedUntil: null };
   }
 
   private mutate<T>(work: (now: Date) => T, now = this.now()): Promise<T> {
@@ -362,6 +384,14 @@ export function draftFromInput(input: NoteInput, now: Date): NoteDraft | null {
   };
   if (input.interval === 'custom' && typeof input.customMinutes === 'number') {
     draft.customMinutes = input.customMinutes;
+  }
+  const remindDate = normalizeRemindDate(input.remindDate);
+  const remindTime = normalizeRemindTime(input.remindTime);
+  if (remindDate) {
+    draft.remindDate = remindDate;
+  }
+  if (remindTime) {
+    draft.remindTime = remindTime;
   }
   const tag = normalizeTag(input.tag);
   if (tag) {

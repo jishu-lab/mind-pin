@@ -109,6 +109,7 @@ export class QuickNotePanel implements vscode.Disposable {
       defaultCustomMinutes: this.config().customMinutes,
       returnFile: this.anchor ? path.basename(this.anchor.uri.fsPath) : null,
       isMac: process.platform === 'darwin',
+      now: new Date(),
     });
   }
 

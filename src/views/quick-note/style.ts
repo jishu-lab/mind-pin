@@ -198,6 +198,34 @@ textarea:focus {
   border-color: var(--vscode-focusBorder);
   box-shadow: 0 0 0 1px var(--vscode-focusBorder);
 }
+.date-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.date-interval[hidden] { display: none; }
+.date-interval input {
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border, transparent));
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  padding: 0 8px;
+  font-size: 12px;
+  outline: none;
+  color-scheme: inherit;
+}
+.date-interval input:focus {
+  border-color: var(--vscode-focusBorder);
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder);
+}
+.date-interval input[type="date"] { width: 132px; }
+.date-interval input[type="time"] { width: 108px; }
+body.vscode-dark .date-interval input::-webkit-calendar-picker-indicator,
+body.vscode-high-contrast .date-interval input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.9;
+}
 .footer {
   display: flex;
   align-items: center;

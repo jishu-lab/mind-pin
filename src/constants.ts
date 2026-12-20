@@ -44,7 +44,10 @@ export const INTERVALS: readonly IntervalSpec[] = [
   { id: '2h', label: 'Every 2 hours', short: '2h', kind: 'every', minutes: 120 },
   { id: 'tomorrow', label: 'Tomorrow', short: 'Tomorrow', kind: 'once' },
   { id: 'custom', label: 'Custom…', short: 'Custom', kind: 'every' },
+  { id: 'date', label: 'Pick a date…', short: 'Date', kind: 'once' },
 ];
+
+export const DEFAULT_DATE_TIME = '09:00';
 
 export const MIN_REMINDER_MINUTES = 1;
 

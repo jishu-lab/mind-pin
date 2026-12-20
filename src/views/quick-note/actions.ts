@@ -67,5 +67,7 @@ export function toInput(draft: DraftPayload): NoteInput {
     remind: draft.remind,
     interval: draft.interval,
     customMinutes: draft.customMinutes,
+    remindDate: draft.remindDate,
+    remindTime: draft.remindTime,
   };
 }

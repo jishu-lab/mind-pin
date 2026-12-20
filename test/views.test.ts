@@ -9,6 +9,7 @@ import { buildQuickNoteState, quickNoteCompletionControl } from '../src/views/qu
 import { renderSidebarHtml } from '../src/views/sidebar/document';
 import { dueReminderBackground, dueStatusBarPresentation, statusBarPresentation } from '../src/views/status-text';
 import { buildSidebar } from '../src/store/grouping';
+import { buildReminder } from '../src/reminders/interval';
 import { applySidebarMessage, defaultSidebarUi, sidebarModelFor, visibleNoteTitles } from '../src/views/sidebar/session';
 
 test('quick note defaults to the current branch and restores a draft or an existing note', () => {
@@ -122,6 +123,133 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(done.editing, true);
   assert.equal(done.completed, true);
   assert.equal(quickNoteCompletionControl(done), 'reopen');
+});
+
+test('editing a date-scheduled note preselects Pick a date with the local date and time', () => {
+  const now = new Date(2026, 11, 20, 11, 0, 0);
+  const reminder = buildReminder('date', now, null, { remindDate: '2026-12-24', remindTime: '14:30' });
+  const note = sampleNote({ reminder });
+  const state = buildQuickNoteState({
+    revision: 6,
+    note,
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [note],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+    now,
+  });
+  assert.equal(state.editing, true);
+  assert.equal(state.remind, true);
+  assert.equal(state.interval, 'date');
+  assert.equal(state.remindDate, '2026-12-24');
+  assert.equal(state.remindTime, '14:30');
+  assert.equal(state.todayDate, '2026-12-20');
+
+  const draftState = buildQuickNoteState({
+    revision: 7,
+    note: null,
+    draft: {
+      text: 'Hold the date',
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: true,
+      interval: 'date',
+      remindDate: '2026-12-26',
+      remindTime: '08:15',
+      updatedAt: '2026-12-20T11:00:00.000Z',
+    },
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+    now,
+  });
+  assert.equal(draftState.interval, 'date');
+  assert.equal(draftState.remindDate, '2026-12-26');
+  assert.equal(draftState.remindTime, '08:15');
+});
+
+test('date picker controls stay hidden until Pick a date is selected', () => {
+  const now = new Date(2026, 11, 20, 11, 0, 0);
+  const hidden = renderQuickNoteHtml({
+    nonce: 'n',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state: buildQuickNoteState({
+      revision: 1,
+      note: null,
+      draft: null,
+      currentBranch: 'feat/auth-flow',
+      notes: [],
+      defaultInterval: '30min',
+      defaultCustomMinutes: 10,
+      returnFile: null,
+      isMac: false,
+      now,
+    }),
+  });
+  assert.match(hidden, /id="date-interval" hidden/);
+  assert.match(hidden, /id="remind-date" type="date" min="2026-12-20"/);
+  assert.match(hidden, /id="remind-time" type="time" value="09:00"/);
+  assert.match(hidden, /--vscode-input-background/);
+  assert.match(hidden, /color-scheme: inherit/);
+
+  const visible = renderQuickNoteHtml({
+    nonce: 'n',
+    cspSource: 'https://csp.test',
+    scriptUri: 'https://csp.test/quick-note.js',
+    state: buildQuickNoteState({
+      revision: 2,
+      note: sampleNote({
+        reminder: buildReminder('date', now, null, { remindDate: '2026-12-24', remindTime: '09:00' }),
+      }),
+      draft: null,
+      currentBranch: 'feat/auth-flow',
+      notes: [],
+      defaultInterval: '30min',
+      defaultCustomMinutes: 10,
+      returnFile: null,
+      isMac: false,
+      now,
+    }),
+  });
+  assert.match(visible, /id="date-interval">/);
+  assert.equal(visible.includes('id="date-interval" hidden'), false);
+  assert.match(visible, /value="2026-12-24"/);
+});
+
+test('sidebar reminder labels format future one-off dates', () => {
+  const now = new Date(2026, 11, 20, 11, 0, 0);
+  const notes = [
+    sampleNote({
+      id: 'tomorrow',
+      reminder: buildReminder('tomorrow', now),
+    }),
+    sampleNote({
+      id: 'morning',
+      reminder: buildReminder('date', now, null, { remindDate: '2026-12-24', remindTime: '09:00' }),
+    }),
+    sampleNote({
+      id: 'afternoon',
+      reminder: buildReminder('date', now, null, { remindDate: '2026-12-24', remindTime: '14:30' }),
+    }),
+  ];
+  const model = buildSidebar(notes, {
+    currentBranch: 'feat/auth-flow',
+    scopeFilter: 'all',
+    tagFilter: null,
+    sort: 'priority',
+    now,
+  });
+  const labels = Object.fromEntries((model.pinned?.notes ?? []).map((note) => [note.id, note.reminderLabel]));
+  assert.equal(labels.tomorrow, 'Tomorrow');
+  assert.equal(labels.morning, 'Dec 24');
+  assert.equal(labels.afternoon, 'Dec 24 14:30');
 });
 
 test('quick note footer shows Mark Done or Reopen only for an existing note', () => {

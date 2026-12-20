@@ -109,5 +109,7 @@ function draftFrom(text: string): DraftPayload {
     remind: true,
     interval: '30min',
     customMinutes: null,
+    remindDate: null,
+    remindTime: null,
   };
 }

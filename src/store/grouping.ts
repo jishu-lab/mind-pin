@@ -146,7 +146,7 @@ function toListItem(note: Note, currentBranch: string, now: Date): NoteListItem 
   if (note.tag) {
     item.tag = note.tag;
   }
-  const label = reminderLabel(note.reminder);
+  const label = reminderLabel(note.reminder, now);
   if (label) {
     item.reminderLabel = label;
   }

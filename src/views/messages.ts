@@ -15,6 +15,8 @@ export interface DraftPayload {
   remind: boolean;
   interval: IntervalId;
   customMinutes: number | null;
+  remindDate: string | null;
+  remindTime: string | null;
 }
 
 export interface QuickNoteState {
@@ -28,6 +30,9 @@ export interface QuickNoteState {
   remind: boolean;
   interval: IntervalId;
   customMinutes: number;
+  remindDate: string;
+  remindTime: string;
+  todayDate: string;
   scopes: QuickNoteScopeOption[];
   tags: string[];
   returnFile: string | null;
@@ -173,6 +178,8 @@ function parseDraft(value: unknown): DraftPayload | null {
     remind: draft.remind,
     interval: draft.interval as IntervalId,
     customMinutes: readCustomMinutes(draft.customMinutes),
+    remindDate: typeof draft.remindDate === 'string' ? draft.remindDate : null,
+    remindTime: typeof draft.remindTime === 'string' ? draft.remindTime : null,
   };
 }
 

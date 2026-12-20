@@ -123,6 +123,57 @@ test('short and custom reminder intervals persist in notes.json', async () => {
   }
 });
 
+test('a picked date reminder stores a one-off nextAt and rejects a past time', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const now = new Date(2026, 11, 20, 15, 0, 0);
+    const store = testStore(path.join(dir, 'notes.json'), {
+      now: () => now,
+      newId: () => 'date-1',
+    });
+    await store.load();
+    const created = await store.create(input({
+      text: 'Review the holiday freeze plan',
+      remind: true,
+      interval: 'date',
+      remindDate: '2026-12-24',
+      remindTime: '10:15',
+    }));
+    assert.equal(created.reminder?.kind, 'once');
+    assert.equal(created.reminder?.everyMinutes, undefined);
+    const next = new Date(created.reminder?.nextAt ?? '');
+    assert.equal(next.getFullYear(), 2026);
+    assert.equal(next.getMonth(), 11);
+    assert.equal(next.getDate(), 24);
+    assert.equal(next.getHours(), 10);
+    assert.equal(next.getMinutes(), 15);
+    await assert.rejects(() => store.create(input({
+      text: 'Already passed',
+      remind: true,
+      interval: 'date',
+      remindDate: '2026-12-20',
+      remindTime: '09:00',
+    })));
+    await store.setDraft({
+      text: 'Keep the picked date',
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: true,
+      interval: 'date',
+      remindDate: '2026-12-24',
+      remindTime: '10:15',
+      updatedAt: now.toISOString(),
+    });
+    const reloaded = testStore(path.join(dir, 'notes.json'));
+    await reloaded.load();
+    assert.equal(reloaded.draft()?.interval, 'date');
+    assert.equal(reloaded.draft()?.remindDate, '2026-12-24');
+    assert.equal(reloaded.draft()?.remindTime, '10:15');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('blank text is rejected and does not create a file entry', async () => {
   const { dir, cleanup } = await tempDir();
   try {
