@@ -95,7 +95,7 @@ export class ReminderSound {
     }
     try {
       const child = this.spawnPlayer(next.command, next.args, {
-        detached: true,
+        detached: this.platform !== 'win32',
         stdio: 'ignore',
         windowsHide: true,
       });
@@ -120,7 +120,7 @@ export function playerCommands(platform: SoundPlatform, wavPath: string): SoundC
           '-WindowStyle',
           'Hidden',
           '-Command',
-          `(New-Object Media.SoundPlayer '${escapePowerShellSingleQuoted(wavPath)}').PlaySync()`,
+          `(New-Object System.Media.SoundPlayer '${escapePowerShellSingleQuoted(wavPath)}').PlaySync()`,
         ],
       },
     ];

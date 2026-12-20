@@ -221,8 +221,34 @@ test('sound player chooses a platform command and fails silently', () => {
   const windows = playerCommands('win32', "C:\\Users\\O'Brien\\reminder.wav")[0];
   assert.equal(windows?.command, 'powershell');
   assert.deepEqual(windows?.args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command']);
-  assert.match(windows?.args[5] ?? '', /Media\.SoundPlayer 'C:\\Users\\O''Brien\\reminder.wav'/);
+  assert.match(windows?.args[5] ?? '', /System\.Media\.SoundPlayer 'C:\\Users\\O''Brien\\reminder.wav'/);
   assert.equal(escapePowerShellSingleQuoted("a'b"), "a''b");
+
+  const spawnOptions: Array<{ platform: string; detached: boolean | undefined; windowsHide: boolean | undefined }> = [];
+  for (const platform of ['win32', 'darwin', 'linux'] as const) {
+    const timers = new FakeDelay();
+    const sound = new ReminderSound({
+      wavPath: '/ext/media/reminder.wav',
+      enabled: () => true,
+      fileExists: () => true,
+      coalesceMs: 0,
+      schedule: timers.schedule,
+      cancel: timers.cancel,
+      platform,
+      spawnPlayer: (_command, _args, options) => {
+        spawnOptions.push({ platform, detached: options.detached, windowsHide: options.windowsHide });
+        return fakeChild();
+      },
+    });
+    sound.play();
+    timers.flush();
+    sound.dispose();
+  }
+  assert.deepEqual(spawnOptions, [
+    { platform: 'win32', detached: false, windowsHide: true },
+    { platform: 'darwin', detached: true, windowsHide: true },
+    { platform: 'linux', detached: true, windowsHide: true },
+  ]);
 
   const sound = new ReminderSound({
     wavPath: '/missing/reminder.wav',
