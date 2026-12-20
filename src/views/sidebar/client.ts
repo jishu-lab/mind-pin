@@ -60,13 +60,33 @@ function boot(): void {
     const scroll = root.scrollTop;
     closeMenu();
     root.replaceChildren();
-    root.append(renderToolbar(state, post), renderFilters(state, post));
+    root.append(renderToolbar(state, post), renderFilters(state));
     if (state.model.tags.length > 0) {
-      root.append(renderTags(state, post));
+      root.append(renderTags(state));
     }
     appendGroups(root, state, post, openMenu);
     root.scrollTop = scroll;
   };
+
+  root.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    const scopeChip = target.closest('button.chip');
+    if (scopeChip instanceof HTMLElement) {
+      const scope = scopeChip.dataset.scope;
+      if (scope === 'all' || scope === 'branch' || scope === 'unclassified') {
+        post({ type: 'filter', scope });
+      }
+      return;
+    }
+    const tagChip = target.closest('button.tag-chip');
+    if (tagChip instanceof HTMLElement && tagChip.dataset.tag) {
+      const tag = tagChip.dataset.tag;
+      post({ type: 'tag', tag: state.model.tagFilter === tag ? null : tag });
+    }
+  });
 
   document.addEventListener('mousedown', (event) => {
     if (menu && event.target instanceof Node && !menu.contains(event.target)) {
@@ -109,7 +129,7 @@ function renderToolbar(state: SidebarViewState, post: (message: SidebarToHost) =
   return el('div', { class: 'toolbar' }, [add, el('div', { class: 'sort-wrap' }, [select])]);
 }
 
-function renderFilters(state: SidebarViewState, post: (message: SidebarToHost) => void): HTMLElement {
+function renderFilters(state: SidebarViewState): HTMLElement {
   const { counts, scopeFilter } = state.model;
   const row = el('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Scope' });
   const filters: { id: SidebarViewState['model']['scopeFilter']; label: string }[] = [
@@ -123,25 +143,25 @@ function renderFilters(state: SidebarViewState, post: (message: SidebarToHost) =
       type: 'button',
       class: 'chip',
       role: 'radio',
+      'data-scope': filter.id,
       'aria-checked': pressed ? 'true' : 'false',
       'aria-pressed': pressed ? 'true' : 'false',
     }, [filter.label]);
-    chip.addEventListener('click', () => post({ type: 'filter', scope: filter.id }));
     row.append(chip);
   }
   return row;
 }
 
-function renderTags(state: SidebarViewState, post: (message: SidebarToHost) => void): HTMLElement {
+function renderTags(state: SidebarViewState): HTMLElement {
   const row = el('div', { class: 'tags', role: 'toolbar', 'aria-label': 'Tags' });
   for (const tag of state.model.tags) {
     const pressed = state.model.tagFilter === tag;
     const chip = el('button', {
       type: 'button',
       class: 'tag-chip',
+      'data-tag': tag,
       'aria-pressed': pressed ? 'true' : 'false',
     }, [tag]);
-    chip.addEventListener('click', () => post({ type: 'tag', tag: pressed ? null : tag }));
     row.append(chip);
   }
   return row;

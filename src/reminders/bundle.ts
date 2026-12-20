@@ -5,7 +5,7 @@ import { reminderShort } from './interval';
 
 export type ToastTrigger = 'schedule' | 'workspace' | 'branch';
 
-export type ToastAction = 'markDone' | 'snooze30' | 'snooze60' | 'open' | 'openNotes';
+export type ToastAction = 'markDone' | 'snooze30' | 'snooze60' | 'open' | 'openNotes' | 'close';
 
 export interface ToastModel {
   trigger: ToastTrigger;
@@ -22,6 +22,7 @@ export const ACTION_LABEL: Record<ToastAction, string> = {
   snooze60: 'Snooze 1h',
   open: 'Open',
   openNotes: 'Open Notes',
+  close: 'Close',
 };
 
 export function sortForToast(notes: readonly Note[]): Note[] {
@@ -66,10 +67,10 @@ export function toastDetail(model: ToastModel): string | undefined {
   return parts.length > 0 ? parts.join('\n') : undefined;
 }
 
-/** Non-modal VS Code toasts ignore MessageOptions.detail, so the quoted note lives in the message. */
+/** VS Code collapses notification newlines, so the quoted note stays on one line after a separator. */
 export function toastMessage(model: ToastModel): string {
   const detail = toastDetail(model);
-  return detail ? `${model.title}\n${detail}` : model.title;
+  return detail ? `${model.title} — ${detail.replace(/\n/g, ' · ')}` : model.title;
 }
 
 export function actionFromLabel(label: string | undefined): ToastAction | undefined {
@@ -82,8 +83,8 @@ export function actionFromLabel(label: string | undefined): ToastAction | undefi
 
 function actionsFor(single: boolean, anyReminder: boolean): ToastAction[] {
   const actions: ToastAction[] = single
-    ? ['markDone', 'snooze30', 'open']
-    : ['openNotes', 'snooze30', 'snooze60'];
+    ? ['markDone', 'snooze30', 'open', 'close']
+    : ['openNotes', 'snooze30', 'snooze60', 'close'];
   if (!anyReminder) {
     return actions.filter((action) => action !== 'snooze30' && action !== 'snooze60');
   }
@@ -104,11 +105,11 @@ function toastTitle(notes: readonly Note[], trigger: ToastTrigger, single: boole
 function formatLine(note: Note, multi: boolean): string {
   const text = firstLine(note.text, NOTE_LINE_LIMIT);
   const scope = scopeLabel(note.scope);
+  const priority = note.priority === 'none' ? '' : `${priorityWord(note.priority)} · `;
   if (!multi) {
     const tag = note.tag ? ` · ${note.tag}` : '';
-    return `${text} — ${scope}${tag}`;
+    return `${priority}${text} — ${scope}${tag}`;
   }
-  const priority = note.priority === 'none' ? '' : `${priorityWord(note.priority)} · `;
   return `• ${priority}${text} (${scope})`;
 }
 

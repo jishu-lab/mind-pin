@@ -44,7 +44,7 @@ export function buildQuickNoteState(input: {
           scope: input.currentBranch,
           priority: 'none' as const,
           tag: null,
-          remind: false,
+          remind: true,
           interval: input.defaultInterval,
           customMinutes: fallbackMinutes,
         };

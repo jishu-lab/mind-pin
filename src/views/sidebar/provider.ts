@@ -1,23 +1,16 @@
 import * as vscode from 'vscode';
-import { buildSidebar } from '../../store/grouping';
 import type { NoteStore } from '../../store/note-store';
-import type { ScopeFilter, SortMode } from '../../types';
 import { createNonce } from '../../util/nonce';
 import { parseSidebarMessage, type SidebarViewState } from '../messages';
 import { renderSidebarHtml } from './document';
-
-interface SidebarUi {
-  scopeFilter: ScopeFilter;
-  tag: string | null;
-  sort: SortMode;
-  expanded: string[];
-}
+import { applySidebarMessage, normalizeSidebarUi, sidebarModelFor, type SidebarUiState } from './session';
 
 const UI_KEY = 'mindpin.sidebar';
 
 export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private view: vscode.WebviewView | undefined;
   private messages: vscode.Disposable | undefined;
+  private uiState: SidebarUiState | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -43,7 +36,7 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
 
   refresh(): void {
     this.updateBadge();
-    this.view?.webview.postMessage({ type: 'state', state: this.viewState() });
+    void this.view?.webview.postMessage({ type: 'state', state: this.viewState() });
   }
 
   dispose(): void {
@@ -62,15 +55,8 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
 
   private viewState(): SidebarViewState {
     const ui = this.ui();
-    const now = new Date();
     return {
-      model: buildSidebar(this.store.notes(), {
-        currentBranch: this.currentBranch(),
-        scopeFilter: ui.scopeFilter,
-        tagFilter: ui.tag,
-        sort: ui.sort,
-        now,
-      }),
+      model: sidebarModelFor(this.store.notes(), ui, this.currentBranch(), new Date()),
       expanded: ui.expanded,
       captureHint: process.platform === 'darwin' ? 'Cmd+Alt+N' : 'Ctrl+Alt+N',
     };
@@ -92,24 +78,8 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
       this.openQuickNote(parsed.id);
       return;
     }
-    if (parsed.type === 'filter') {
-      await this.updateUi({ scopeFilter: parsed.scope });
-      return;
-    }
-    if (parsed.type === 'tag') {
-      await this.updateUi({ tag: parsed.tag });
-      return;
-    }
-    if (parsed.type === 'sort') {
-      await this.updateUi({ sort: parsed.sort });
-      return;
-    }
-    if (parsed.type === 'toggleBranch') {
-      const ui = this.ui();
-      const expanded = ui.expanded.includes(parsed.scope)
-        ? ui.expanded.filter((scope) => scope !== parsed.scope)
-        : [...ui.expanded, parsed.scope];
-      await this.updateUi({ expanded });
+    if (parsed.type === 'filter' || parsed.type === 'tag' || parsed.type === 'sort' || parsed.type === 'toggleBranch') {
+      await this.updateUi(applySidebarMessage(this.ui(), parsed));
       return;
     }
     if (parsed.type === 'done') {
@@ -147,19 +117,16 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
     this.view.badge = count > 0 ? { value: count, tooltip: count === 1 ? '1 open note' : `${count} open notes` } : undefined;
   }
 
-  private ui(): SidebarUi {
-    const stored = this.context.workspaceState.get<Partial<SidebarUi>>(UI_KEY);
-    return {
-      scopeFilter: stored?.scopeFilter === 'branch' || stored?.scopeFilter === 'unclassified' ? stored.scopeFilter : 'all',
-      tag: typeof stored?.tag === 'string' ? stored.tag : null,
-      sort: stored?.sort === 'recency' ? 'recency' : 'priority',
-      expanded: Array.isArray(stored?.expanded) ? stored.expanded.filter((item) => typeof item === 'string') : [],
-    };
+  private ui(): SidebarUiState {
+    if (!this.uiState) {
+      this.uiState = normalizeSidebarUi(this.context.workspaceState.get<Partial<SidebarUiState>>(UI_KEY));
+    }
+    return this.uiState;
   }
 
-  private async updateUi(patch: Partial<SidebarUi>): Promise<void> {
-    const next = { ...this.ui(), ...patch };
-    await this.context.workspaceState.update(UI_KEY, next);
+  private async updateUi(next: SidebarUiState): Promise<void> {
+    this.uiState = next;
     this.refresh();
+    await this.context.workspaceState.update(UI_KEY, next);
   }
 }

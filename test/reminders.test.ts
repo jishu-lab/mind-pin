@@ -106,9 +106,9 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   });
   const single = bundleNotes([ravi], { trigger: 'schedule', showNoteText: true });
   assert.equal(single.title, 'Project Notes · Reminder');
-  assert.deepEqual(single.lines, ['Ask Ravi if staging Redis TTL changed — feat/auth-flow · API']);
+  assert.deepEqual(single.lines, ['Medium · Ask Ravi if staging Redis TTL changed — feat/auth-flow · API']);
   assert.equal(single.overflow, null);
-  assert.deepEqual(single.actions.map((action) => ACTION_LABEL[action]), ['Mark Done', 'Snooze 30m', 'Open']);
+  assert.deepEqual(single.actions.map((action) => ACTION_LABEL[action]), ['Mark Done', 'Snooze 30m', 'Open', 'Close']);
 
   const multi = bundleNotes([extra, stripe, ravi], { trigger: 'schedule', showNoteText: true });
   assert.equal(multi.title, 'Project Notes · 1h Reminder');
@@ -116,10 +116,10 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   assert.match(multi.lines[0] ?? '', /High · Check Stripe webhook retry timeout on 504s \(feat\/auth-flow\)/);
   assert.match(multi.lines[1] ?? '', /Medium · Ask Ravi if staging Redis TTL changed/);
   assert.equal(multi.overflow, '+ 1 more note · Turn off previews in Settings');
-  assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Snooze 1h']);
+  assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Snooze 1h', 'Close']);
   assert.match(toastDetail(multi) ?? '', /more note/);
-  assert.match(toastMessage(single), /Project Notes · Reminder/);
-  assert.match(toastMessage(single), /Ask Ravi if staging Redis TTL changed/);
+  assert.match(toastMessage(single), /Project Notes · Reminder — Medium · Ask Ravi if staging Redis TTL changed/);
+  assert.equal(toastMessage(single).includes('\n'), false);
 
   const twoExtra = bundleNotes([stripe, ravi, extra, note({ id: 'four', priority: 'low' })], {
     trigger: 'schedule',
@@ -143,7 +143,7 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
     trigger: 'branch',
     showNoteText: true,
   });
-  assert.deepEqual(plain.actions, ['markDone', 'open']);
+  assert.deepEqual(plain.actions, ['markDone', 'open', 'close']);
 });
 
 test('scheduled, workspace, and branch reminders do not stack', async () => {

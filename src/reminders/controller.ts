@@ -28,6 +28,10 @@ type FollowUp = 'schedule' | { type: 'branch'; branch: string } | null;
 export class ReminderController {
   private inFlight = false;
   private followUp: FollowUp = null;
+
+  get toastOpen(): boolean {
+    return this.inFlight;
+  }
   private branchReady = false;
   private branch = UNCLASSIFIED;
   private readonly lastBranchToast = new Map<string, number>();
@@ -132,14 +136,14 @@ export class ReminderController {
       this.inFlight = false;
       const follow = this.followUp;
       this.followUp = null;
-      if (follow === 'schedule') {
-        await this.tick();
-      } else if (follow && typeof follow === 'object') {
-        const notes = openNotesForScope(this.host.openNotes(), follow.branch);
-        if (notes.length > 0) {
-          await this.present('branch', notes);
+      if (follow && typeof follow === 'object') {
+        const branchNotes = openNotesForScope(this.host.openNotes(), follow.branch);
+        if (branchNotes.length > 0) {
+          await this.present('branch', branchNotes);
         }
       }
+      // A toast that stayed open must not drop later due notes or the next repeat.
+      await this.tick();
     }
   }
 
@@ -168,6 +172,7 @@ export class ReminderController {
     if (action === 'snooze30' || action === 'snooze60') {
       await this.host.snooze(model.noteIds, action === 'snooze30' ? 30 : 60, now);
     }
+    // Close and a dismissed toast leave the already-advanced schedule unchanged.
   }
 }
 

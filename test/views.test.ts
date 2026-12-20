@@ -9,6 +9,7 @@ import { buildQuickNoteState } from '../src/views/quick-note/state';
 import { renderSidebarHtml } from '../src/views/sidebar/document';
 import { statusBarPresentation } from '../src/views/status-text';
 import { buildSidebar } from '../src/store/grouping';
+import { applySidebarMessage, defaultSidebarUi, sidebarModelFor, visibleNoteTitles } from '../src/views/sidebar/session';
 
 test('quick note defaults to the current branch and restores a draft or an existing note', () => {
   const fresh = buildQuickNoteState({
@@ -25,7 +26,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(fresh.text, '');
   assert.equal(fresh.scope, 'feat/auth-flow');
   assert.equal(fresh.priority, 'none');
-  assert.equal(fresh.remind, false);
+  assert.equal(fresh.remind, true);
   assert.equal(fresh.interval, '30min');
   assert.equal(fresh.saveHint, 'Ctrl+Enter');
   assert.deepEqual(fresh.scopes.map((scope) => scope.id), ['feat/auth-flow', UNCLASSIFIED]);
@@ -86,6 +87,19 @@ test('quick note defaults to the current branch and restores a draft or an exist
   assert.equal(editing.priority, 'high');
   assert.equal(editing.remind, true);
   assert.equal(editing.interval, '1h');
+
+  const silent = buildQuickNoteState({
+    revision: 4,
+    note: sampleNote({ reminder: null }),
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '30min',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  assert.equal(silent.remind, false);
   assert.deepEqual(editing.scopes.map((scope) => scope.id), ['main', UNCLASSIFIED, 'feat/auth-flow', 'fix/cart-totals']);
   assert.deepEqual(editing.tags, ['Billing', 'UX']);
 });
@@ -179,6 +193,44 @@ test('webview messages with unexpected shapes are ignored', () => {
   assert.deepEqual(parseSidebarMessage({ type: 'snooze', id: 'a', minutes: 30 }), { type: 'snooze', id: 'a', minutes: 30 });
   assert.equal(parseSidebarMessage({ type: 'snooze', id: 'a', minutes: 15 }), null);
   assert.equal(parseSidebarMessage(null), null);
+  assert.deepEqual(parseSidebarMessage({ type: 'filter', scope: 'branch' }), { type: 'filter', scope: 'branch' });
+  assert.deepEqual(parseSidebarMessage({ type: 'tag', tag: 'Mind pin' }), { type: 'tag', tag: 'Mind pin' });
+});
+
+test('sidebar filter interactions hide notes outside the chosen scope or tag', () => {
+  const notes = [
+    sampleNote({ id: 'branch', text: 'This is a test note', tag: 'Mind pin', scope: 'feat/mindpin-v1', priority: 'low' }),
+    sampleNote({
+      id: 'loose',
+      text: 'This is another test note',
+      tag: 'Unclassified tag',
+      scope: UNCLASSIFIED,
+      priority: 'medium',
+    }),
+  ];
+  let ui = defaultSidebarUi();
+  const now = new Date('2026-12-20T09:02:00.000Z');
+  const visible = () => visibleNoteTitles(sidebarModelFor(notes, ui, 'feat/mindpin-v1', now));
+
+  assert.deepEqual(visible(), ['This is a test note', 'This is another test note']);
+
+  ui = applySidebarMessage(ui, { type: 'filter', scope: 'branch' });
+  assert.equal(ui.scopeFilter, 'branch');
+  assert.deepEqual(visible(), ['This is a test note']);
+  assert.equal(sidebarModelFor(notes, ui, 'feat/mindpin-v1', now).unclassified, null);
+
+  ui = applySidebarMessage(ui, { type: 'filter', scope: 'unclassified' });
+  assert.deepEqual(visible(), ['This is another test note']);
+  assert.equal(sidebarModelFor(notes, ui, 'feat/mindpin-v1', now).pinned, null);
+
+  ui = applySidebarMessage(ui, { type: 'filter', scope: 'all' });
+  ui = applySidebarMessage(ui, { type: 'tag', tag: 'Mind pin' });
+  assert.equal(ui.tag, 'Mind pin');
+  assert.deepEqual(visible(), ['This is a test note']);
+
+  ui = applySidebarMessage(ui, { type: 'tag', tag: null });
+  assert.equal(ui.tag, null);
+  assert.deepEqual(visible(), ['This is a test note', 'This is another test note']);
 });
 
 function sampleNote(overrides: Partial<Note> = {}): Note {

@@ -74,6 +74,9 @@ export class ReminderService {
     void this.controller.onWorkspaceOpen().finally(() => this.arm());
     this.clearSafety();
     this.safety = this.timers.setInterval(() => {
+      if (this.controller.toastOpen) {
+        return;
+      }
       void this.controller.tick().finally(() => this.arm());
     }, REMINDER_SAFETY_POLL_MS);
     this.arm();
@@ -104,6 +107,12 @@ export class ReminderService {
       return;
     }
     const delayMs = clampTimerDelay(dueAt - this.now().getTime());
+    // A due note waiting on an open toast must not spin a zero-delay timer.
+    // Closing, dismissing, or choosing Close drains the queue and rearms.
+    if (delayMs === 0 && this.controller.toastOpen) {
+      this.scheduledDelayMs = undefined;
+      return;
+    }
     this.scheduledDelayMs = delayMs;
     this.timeout = this.timers.setTimeout(() => {
       this.timeout = undefined;

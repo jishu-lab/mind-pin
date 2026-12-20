@@ -78,6 +78,82 @@ test('updating a note reschedules the reminder timer', async () => {
   }
 });
 
+test('two 1 minute notes both fire and then repeat on later cycles', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const clock = new FakeClock(new Date('2026-12-20T09:00:00.000Z'));
+    let id = 0;
+    const store = new NoteStore(path.join(dir, 'notes.json'), {
+      now: () => clock.now(),
+      newId: () => `repeat-${++id}`,
+    });
+    await store.load();
+    const notices: string[] = [];
+    const service = startService(store, clock, notices);
+    await store.create(input({ text: 'This is a test note', scope: 'feat/mindpin-v1', priority: 'low', tag: 'Mind pin', remind: true, interval: '1min' }));
+    await clock.advance(2_000);
+    await store.create(input({ text: 'This is another test note', scope: 'unclassified', priority: 'medium', tag: 'Unclassified tag', remind: true, interval: '1min' }));
+    await clock.settle();
+
+    await clock.advance(60_000);
+    await waitFor(() => notices.length === 2);
+    assert.match(notices[0] ?? '', /Low · This is a test note/);
+    assert.match(notices[1] ?? '', /Medium · This is another test note/);
+
+    await clock.advance(60_000);
+    await waitFor(() => notices.length === 4);
+    assert.match(notices[2] ?? '', /This is a test note/);
+    assert.match(notices[3] ?? '', /This is another test note/);
+    service.dispose();
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an open toast does not block later due notes or the next repeat', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const clock = new FakeClock(new Date('2026-12-20T09:00:00.000Z'));
+    let id = 0;
+    const store = new NoteStore(path.join(dir, 'notes.json'), {
+      now: () => clock.now(),
+      newId: () => `open-${++id}`,
+    });
+    await store.load();
+    const notices: string[] = [];
+    let release: ((value: string | undefined) => void) | undefined;
+    const service = startService(store, clock, notices, () => new Promise((resolve) => {
+      release = resolve;
+    }));
+    await store.create(input({ text: 'First open toast', remind: true, interval: '1min' }));
+    await clock.advance(2_000);
+    await store.create(input({ text: 'Second open toast', scope: 'unclassified', remind: true, interval: '1min' }));
+
+    await clock.advance(58_000);
+    await waitFor(() => notices.length === 1);
+    assert.equal(store.get('open-1')?.reminder?.nextAt, '2026-12-20T09:02:00.000Z');
+
+    await clock.advance(62_000);
+    await clock.settle();
+    assert.equal(notices.length, 1);
+    assert.equal(store.get('open-1')?.reminder?.nextAt, '2026-12-20T09:02:00.000Z');
+    assert.equal(store.get('open-2')?.reminder?.nextAt, '2026-12-20T09:01:02.000Z');
+
+    release?.(undefined);
+    await waitFor(() => notices.length >= 2);
+    assert.match(notices.join('\n'), /Second open toast/);
+    assert.match(notices.join('\n'), /First open toast/);
+    service.dispose();
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Close and a dismissed toast leave the next interval unchanged', async () => {
+  await assertDismissKeepsInterval(undefined);
+  await assertDismissKeepsInterval('Close');
+});
+
 test('custom minutes outside 1 to 10080 are rejected', async () => {
   const { dir, cleanup } = await tempDir();
   try {
@@ -137,7 +213,12 @@ async function assertScheduledDelay(interval: '5min' | '15min', minutes: number)
   }
 }
 
-function startService(store: NoteStore, clock: FakeClock, notices: string[]): ReminderService {
+function startService(
+  store: NoteStore,
+  clock: FakeClock,
+  notices: string[],
+  notify?: (message: string) => Promise<string | undefined>,
+): ReminderService {
   const service = new ReminderService(
     store,
     () => ({ ...DEFAULT_CONFIG, onWorkspaceOpen: false }),
@@ -154,12 +235,43 @@ function startService(store: NoteStore, clock: FakeClock, notices: string[]): Re
       timers: clock.timers,
       notify: async (message) => {
         notices.push(message);
+        if (notify) {
+          return notify(message);
+        }
         return undefined;
       },
     },
   );
   service.start();
   return service;
+}
+
+async function assertDismissKeepsInterval(choice: string | undefined): Promise<void> {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const clock = new FakeClock(new Date('2026-12-20T09:00:00.000Z'));
+    const store = new NoteStore(path.join(dir, 'notes.json'), {
+      now: () => clock.now(),
+      newId: () => 'dismiss-note',
+    });
+    await store.load();
+    const notices: string[] = [];
+    const service = startService(store, clock, notices, async () => choice);
+    await store.create(input({ text: 'Dismiss keeps the interval', remind: true, interval: '1min' }));
+    await clock.advance(60_000);
+    await waitFor(() => notices.length === 1);
+    assert.equal(store.get('dismiss-note')?.reminder?.everyMinutes, 1);
+    assert.equal(store.get('dismiss-note')?.snoozedUntil, null);
+    assert.equal(
+      store.get('dismiss-note')?.reminder?.nextAt,
+      new Date(clock.now().getTime() + 60_000).toISOString(),
+    );
+    await clock.advance(60_000);
+    await waitFor(() => notices.length === 2);
+    service.dispose();
+  } finally {
+    await cleanup();
+  }
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {

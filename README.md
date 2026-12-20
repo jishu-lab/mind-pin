@@ -70,7 +70,7 @@ All metadata is optional. The only content is the sentence the person wrote.
 | Scope | Dropdown | Current Git branch | Branch icon plus the branch name, for example `feat/auth-flow`. Helper text under the row: "Scope defaults to your current branch · pick "Unclassified" if it's not tied to one." |
 | Priority | Dropdown | None | **None**, **Low**, **Medium**, **High**. The menu shows the word and a colored dot. |
 | Tag | Dropdown | None | One plain label, such as `Billing`, `API`, `DevOps`, or `UX`. Stored and shown without a `#`. |
-| Remind me | Checkbox plus interval dropdown | Off, interval **Every 30 min** | Checking the box arms the interval currently shown. Unchecking disarms it and leaves the interval selection in place. Choosing **Custom…** reveals a minutes field beside the dropdown. |
+| Remind me | Checkbox plus interval dropdown | On, interval **Every 30 min** | A new Quick Note starts with Remind me checked. Unchecking disarms it and leaves the interval selection in place. Choosing **Custom…** reveals a minutes field beside the dropdown. Editing an existing note keeps that note's current reminder state. |
 
 **Scope options** in v1 are the current branch, **Unclassified**, and any other branch that already has a note in this workspace. MindPin does not list every branch on the remote. When `HEAD` has no branch name (detached, or no Git repository), the default is **Unclassified**.
 
@@ -139,22 +139,22 @@ Completed notes leave the active sidebar in v1. A Done archive is intentionally 
 
 Reminders use VS Code's native notification toast, anchored in the corner of the window. The editor keeps focus. The toast does not open Quick Note and does not cover the file the person is editing beyond the usual notification area.
 
-The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its scope and tag when those are set.
+The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its priority when one is set, then its scope and tag when those are set. VS Code draws the notification on one line, so the title and the quoted note are separated with an em dash.
 
 When several notes come due together, MindPin shows one toast:
 
 - Title: **Project Notes · {interval} Reminder** (for example **Project Notes · 1h Reminder**).
 - Up to two lines. Each line is a priority dot and the note text, with the scope afterward.
 - An overflow line when more than two are due: "+ {n} more note · Turn off previews in Settings" (pluralized when needed).
-- Buttons: **Open Notes**, **Snooze 30m**, **Snooze 1h**.
+- Buttons: **Open Notes**, **Snooze 30m**, **Snooze 1h**, **Close**.
 
 When a single note comes due:
 
 - Title: **Project Notes · Reminder**.
-- One line: the note text, then scope and tag (for example `feat/auth-flow · API`).
-- Buttons: **Mark Done**, **Snooze 30m**, **Open**.
+- One line: priority when it is not None, then the note text, scope, and tag (for example `Low · Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
+- Buttons: **Mark Done**, **Snooze 30m**, **Open**, **Close**.
 
-**Open Notes** focuses the Notes sidebar. **Open** opens that note in Quick Note. Snooze applies to every note in that toast. **Mark Done** on the single-note toast completes that note. In the multi-note toast, completion stays on the sidebar row and the completion circle, where each note is a separate target.
+**Open Notes** focuses the Notes sidebar. **Open** opens that note in Quick Note. Snooze applies to every note in that toast. **Mark Done** on the single-note toast completes that note. **Close**, and dismissing the toast with ×, leave the reminder schedule unchanged so each repeating note fires again after its own interval. In the multi-note toast, completion stays on the sidebar row and the completion circle, where each note is a separate target.
 
 The dashed "Single-note reminder preview" frame in the reminders mockup is an annotation showing the single-note layout beside the multi-note layout. Both layouts are real toasts. The product does not have a separate preview mode.
 
