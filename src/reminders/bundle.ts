@@ -13,6 +13,7 @@ export interface ToastModel {
   overflow: string | null;
   actions: ToastAction[];
   noteIds: string[];
+  priority: Priority;
 }
 
 export const ACTION_LABEL: Record<ToastAction, string> = {
@@ -54,6 +55,7 @@ export function bundleNotes(
     overflow,
     actions,
     noteIds: ordered.map((note) => note.id),
+    priority: ordered[0]?.priority ?? 'none',
   };
 }
 

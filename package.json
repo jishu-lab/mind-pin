@@ -134,6 +134,12 @@
           "scope": "window",
           "description": "Show one toast when the Git branch changes and that branch has open notes."
         },
+        "mindpin.reminders.sound": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Play a subtle sound when a MindPin reminder fires."
+        },
         "mindpin.statusBar.showHighPriorityAccent": {
           "type": "boolean",
           "default": true,

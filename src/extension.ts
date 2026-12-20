@@ -3,11 +3,13 @@ import { readConfig, type MindPinConfig } from './config';
 import { registerCommands } from './commands/register';
 import { BranchTracker } from './git/branch-tracker';
 import { ReminderService } from './reminders/service';
+import { ReminderSound } from './reminders/sound';
 import { notesFilePath } from './store/paths';
 import { NoteStore } from './store/note-store';
 import { QuickNotePanel } from './views/quick-note/panel';
 import { NotesSidebarProvider } from './views/sidebar/provider';
 import { StatusBarController } from './views/status-bar';
+import type { Note } from './types';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const store = new NoteStore(notesFilePath(context.storageUri?.fsPath, context.globalStorageUri.fsPath));
@@ -15,7 +17,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const config = (): MindPinConfig => readConfig((section) => vscode.workspace.getConfiguration().get(section));
   const branches = new BranchTracker();
-  const statusBar = new StatusBarController(store, config);
+  const sound = new ReminderSound({
+    wavPath: vscode.Uri.joinPath(context.extensionUri, 'media', 'reminder.wav').fsPath,
+    enabled: () => config().reminderSound,
+  });
+  let dueNotes: () => readonly Note[] = () => [];
+  const statusBar = new StatusBarController(store, config, () => dueNotes());
   const quickNote = new QuickNotePanel(context, store, () => branches.getScope(), config, (message) => statusBar.flash(message));
   const sidebar = new NotesSidebarProvider(
     context,
@@ -38,18 +45,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       },
     },
     {
-      notify: async (message, actions) => {
-        return vscode.window.showInformationMessage(message, { modal: false }, ...actions);
+      notify: async (message, actions, options) => {
+        const modal = { modal: false as const };
+        if (options.severity === 'error') {
+          return vscode.window.showErrorMessage(message, modal, ...actions);
+        }
+        if (options.severity === 'warning') {
+          return vscode.window.showWarningMessage(message, modal, ...actions);
+        }
+        return vscode.window.showInformationMessage(message, modal, ...actions);
       },
+      playSound: () => sound.play(),
     },
   );
+  dueNotes = () => reminders.dueAlertNotes();
+  statusBar.refresh();
 
   const stopWatchingStore = store.onDidChange(() => {
     statusBar.refresh();
     sidebar.refresh();
   });
+  const stopWatchingReminders = reminders.onDidChange(() => {
+    statusBar.refresh();
+  });
   context.subscriptions.push(
     { dispose: stopWatchingStore },
+    { dispose: stopWatchingReminders },
     branches.onDidChangeScope((scope) => {
       sidebar.refresh();
       reminders.branchChanged(scope);
@@ -70,6 +91,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBar,
     branches,
     reminders,
+    sound,
     ...registerCommands({
       openQuickNote: (noteId) => quickNote.open(noteId),
       focusNotes: () => {

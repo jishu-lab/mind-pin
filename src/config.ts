@@ -9,6 +9,7 @@ export interface MindPinConfig {
   customMinutes: number;
   onWorkspaceOpen: boolean;
   onBranchSwitch: boolean;
+  reminderSound: boolean;
   highPriorityAccent: boolean;
 }
 
@@ -19,6 +20,7 @@ export const DEFAULT_CONFIG: MindPinConfig = {
   customMinutes: DEFAULT_CUSTOM_MINUTES,
   onWorkspaceOpen: true,
   onBranchSwitch: true,
+  reminderSound: true,
   highPriorityAccent: true,
 };
 
@@ -39,6 +41,7 @@ export function readConfig(get: (section: string) => unknown): MindPinConfig {
     customMinutes: customMinutesOrDefault(reminders.customMinutes, DEFAULT_CONFIG.customMinutes),
     onWorkspaceOpen: booleanOr(reminders.onWorkspaceOpen, DEFAULT_CONFIG.onWorkspaceOpen),
     onBranchSwitch: booleanOr(reminders.onBranchSwitch, DEFAULT_CONFIG.onBranchSwitch),
+    reminderSound: booleanOr(reminders.sound, DEFAULT_CONFIG.reminderSound),
     highPriorityAccent: booleanOr(statusBar.showHighPriorityAccent, DEFAULT_CONFIG.highPriorityAccent),
   };
 }

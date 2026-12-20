@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { MindPinConfig } from '../config';
 import type { NoteStore } from '../store/note-store';
-import { statusBarPresentation } from './status-text';
+import type { Note } from '../types';
+import { dueStatusBarPresentation, statusBarPresentation } from './status-text';
 
 export class StatusBarController implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
@@ -11,6 +12,7 @@ export class StatusBarController implements vscode.Disposable {
   constructor(
     private readonly store: NoteStore,
     private readonly config: () => MindPinConfig,
+    private readonly dueNotes: () => readonly Note[] = () => [],
   ) {
     // The Git branch item uses priority 100, which places this pill immediately to its right.
     this.item = vscode.window.createStatusBarItem('mindpin.notes', vscode.StatusBarAlignment.Left, 99);
@@ -50,12 +52,28 @@ export class StatusBarController implements vscode.Disposable {
   }
 
   private render(): void {
+    const due = dueStatusBarPresentation(this.dueNotes());
+    if (due) {
+      this.item.text = due.text;
+      this.item.tooltip = due.tooltip;
+      this.item.accessibilityInformation = { label: due.ariaLabel, role: 'button' };
+      this.item.command = due.command;
+      this.item.backgroundColor = new vscode.ThemeColor(due.background);
+      this.item.color = new vscode.ThemeColor(
+        due.background === 'statusBarItem.errorBackground'
+          ? 'statusBarItem.errorForeground'
+          : 'statusBarItem.warningForeground',
+      );
+      return;
+    }
+
     const open = this.store.openNotes();
     const high = open.filter((note) => note.priority === 'high').length;
     const presentation = statusBarPresentation(open.length, high, this.config().highPriorityAccent);
     this.item.text = presentation.text;
     this.item.tooltip = presentation.tooltip;
     this.item.accessibilityInformation = { label: presentation.ariaLabel, role: 'button' };
+    this.item.command = 'mindpin.openQuickNote';
     if (presentation.warning) {
       this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
       this.item.color = new vscode.ThemeColor('statusBarItem.warningForeground');

@@ -1,8 +1,21 @@
+import type { Note, Priority } from '../types';
+import { firstLine } from '../util/text';
+
+export type StatusBarBackground = 'statusBarItem.errorBackground' | 'statusBarItem.warningBackground';
+
 export interface StatusPresentation {
   text: string;
   warning: boolean;
   tooltip: string;
   ariaLabel: string;
+}
+
+export interface DueStatusPresentation {
+  text: string;
+  tooltip: string;
+  ariaLabel: string;
+  background: StatusBarBackground;
+  command: 'mindpin.focusNotes';
 }
 
 export function statusBarPresentation(openCount: number, highCount: number, accent: boolean): StatusPresentation {
@@ -16,5 +29,30 @@ export function statusBarPresentation(openCount: number, highCount: number, acce
     warning,
     tooltip: `MindPin — ${detail}. Click to capture a note.`,
     ariaLabel: `MindPin, ${detail}`,
+  };
+}
+
+export function dueReminderBackground(priorities: readonly Priority[]): StatusBarBackground | undefined {
+  if (priorities.length === 0) {
+    return undefined;
+  }
+  return priorities.includes('high') ? 'statusBarItem.errorBackground' : 'statusBarItem.warningBackground';
+}
+
+export function dueStatusBarPresentation(notes: readonly Pick<Note, 'text' | 'priority'>[]): DueStatusPresentation | undefined {
+  if (notes.length === 0) {
+    return undefined;
+  }
+  const count = notes.length;
+  const text = count === 1 ? '$(bell-dot) 1 MindPin due' : `$(bell-dot) ${count} MindPin due`;
+  const titles = notes.map((note) => firstLine(note.text, 80)).filter((title) => title.length > 0);
+  const listed = titles.length > 0 ? titles.join('\n') : `${count} due reminder${count === 1 ? '' : 's'}`;
+  const background = dueReminderBackground(notes.map((note) => note.priority)) ?? 'statusBarItem.warningBackground';
+  return {
+    text,
+    tooltip: `MindPin due reminders:\n${listed}\nClick to open Project Notes.`,
+    ariaLabel: count === 1 ? 'MindPin, 1 due reminder' : `MindPin, ${count} due reminders`,
+    background,
+    command: 'mindpin.focusNotes',
   };
 }

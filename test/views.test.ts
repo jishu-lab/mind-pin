@@ -7,7 +7,7 @@ import { parseQuickNoteMessage, parseSidebarMessage } from '../src/views/message
 import { renderQuickNoteHtml } from '../src/views/quick-note/document';
 import { buildQuickNoteState } from '../src/views/quick-note/state';
 import { renderSidebarHtml } from '../src/views/sidebar/document';
-import { statusBarPresentation } from '../src/views/status-text';
+import { dueReminderBackground, dueStatusBarPresentation, statusBarPresentation } from '../src/views/status-text';
 import { buildSidebar } from '../src/store/grouping';
 import { applySidebarMessage, defaultSidebarUi, sidebarModelFor, visibleNoteTitles } from '../src/views/sidebar/session';
 
@@ -181,6 +181,35 @@ test('status bar count uses the warning treatment only when a high-priority note
   assert.equal(high.warning, true);
   assert.equal(statusBarPresentation(3, 1, false).warning, false);
   assert.equal(statusBarPresentation(3, 1, false).text, '$(note) 3 Notes');
+});
+
+test('due reminder status bar uses the due count and ThemeColor tokens', () => {
+  assert.equal(dueStatusBarPresentation([]), undefined);
+  assert.equal(dueReminderBackground([]), undefined);
+
+  const oneLow = dueStatusBarPresentation([{ text: 'Write ADR for caching layer', priority: 'low' }]);
+  assert.equal(oneLow?.text, '$(bell-dot) 1 MindPin due');
+  assert.equal(oneLow?.background, 'statusBarItem.warningBackground');
+  assert.equal(oneLow?.command, 'mindpin.focusNotes');
+  assert.match(oneLow?.tooltip ?? '', /Write ADR for caching layer/);
+  assert.match(oneLow?.tooltip ?? '', /Project Notes/);
+
+  const mixed = dueStatusBarPresentation([
+    { text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium' },
+    { text: 'No priority set', priority: 'none' },
+  ]);
+  assert.equal(mixed?.text, '$(bell-dot) 2 MindPin due');
+  assert.equal(mixed?.background, 'statusBarItem.warningBackground');
+  assert.equal(dueReminderBackground(['medium', 'low', 'none']), 'statusBarItem.warningBackground');
+
+  const high = dueStatusBarPresentation([
+    { text: 'Check Stripe webhook retry timeout on 504s', priority: 'high' },
+    { text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium' },
+  ]);
+  assert.equal(high?.text, '$(bell-dot) 2 MindPin due');
+  assert.equal(high?.background, 'statusBarItem.errorBackground');
+  assert.equal(dueReminderBackground(['high']), 'statusBarItem.errorBackground');
+  assert.equal(dueReminderBackground(['low']), 'statusBarItem.warningBackground');
 });
 
 test('webview messages with unexpected shapes are ignored', () => {

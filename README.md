@@ -139,7 +139,7 @@ Completed notes leave the active sidebar in v1. A Done archive is intentionally 
 
 Reminders use VS Code's native notification toast, anchored in the corner of the window. The editor keeps focus. The toast does not open Quick Note and does not cover the file the person is editing beyond the usual notification area.
 
-The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its priority when one is set, then its scope and tag when those are set. VS Code draws the notification on one line, so the title and the quoted note are separated with an em dash.
+The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its priority when one is set, then its scope and tag when those are set. VS Code draws the notification on one line, so the title and the quoted note are separated with an em dash. High notes use an error toast, Medium notes use a warning toast, and Low or unset notes use an information toast. Every reminder toast stays non-modal.
 
 When several notes come due together, MindPin shows one toast per note. VS Code stacks those notifications, so a second note does not wait for the first toast to close.
 
@@ -156,6 +156,7 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 **Passive awareness**, always on while notes are open:
 
 - The status bar pill shows the open count. When one or more open notes are High, the pill uses the status-bar warning colors and reads `3 Notes · 1 High`.
+- When one or more reminders are due or still waiting on a toast action, the pill switches to `$(bell-dot) 1 MindPin due` or `$(bell-dot) N MindPin due`. A High due reminder uses the status-bar error background; otherwise the pill uses the warning background. Clicking the due pill opens Project Notes. After every due reminder is marked done, snoozed, deleted, or closed, the pill returns to the open-note count.
 - The Activity Bar badge shows the same open count.
 
 **Settings** govern every reminder behavior. Defaults match the mockups.
@@ -169,6 +170,7 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 | `mindpin.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
 | `mindpin.reminders.onWorkspaceOpen` | `true` | Shows a toast for each open note after startup. |
 | `mindpin.reminders.onBranchSwitch` | `true` | Shows a toast for each open note on the new branch when the Git branch changes. |
+| `mindpin.reminders.sound` | `true` | Plays a subtle sound when a MindPin reminder fires. Overlapping fires share one playback. |
 
 Toast snooze is **30m**. The sidebar snooze menu still offers **30m** and **1h**.
 
@@ -206,8 +208,8 @@ MindPin v1 is a TypeScript VS Code extension with no account, no network calls, 
 
 - Quick Note is a `WebviewPanel` editor tab in the active editor group.
 - The Notes sidebar is a `WebviewView` in an Activity Bar view container, with `view.badge` for the open count.
-- The status bar item is left-aligned and ordered immediately to the right of the branch indicator. Its command is `mindpin.openQuickNote`.
-- Reminder toasts are `vscode.window.showInformationMessage`, so they use native notification layout and never take over the editor.
+- The status bar item is left-aligned and ordered immediately to the right of the branch indicator. Its usual command is `mindpin.openQuickNote`. While reminders are due, the pill uses `mindpin.focusNotes` so a click opens Project Notes.
+- Reminder toasts use `showErrorMessage`, `showWarningMessage`, or `showInformationMessage` from the note priority, always with `modal: false`, so they keep the native notification layout and never take over the editor.
 
 **Theme tokens.** Webviews use the `--vscode-*` variables VS Code provides. Surfaces, text, borders, inputs, focus, buttons, badges, and list hover all come from those tokens, including:
 

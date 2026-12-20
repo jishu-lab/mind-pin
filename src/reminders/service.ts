@@ -1,9 +1,12 @@
 import { REMINDER_SAFETY_POLL_MS } from '../constants';
 import type { MindPinConfig } from '../config';
 import type { NoteStore } from '../store/note-store';
+import type { Note } from '../types';
 import { ACTION_LABEL, actionFromLabel, toastMessage, type ToastModel } from './bundle';
 import { ReminderController } from './controller';
 import { clampTimerDelay, nextReminderAt } from './delay';
+import { dueNotes } from './schedule';
+import { toastNotifyOptions, type ToastNotifyOptions } from './severity';
 
 export interface ReminderTimers {
   setTimeout(handler: () => void, delayMs: number): unknown;
@@ -15,7 +18,8 @@ export interface ReminderTimers {
 export interface ReminderServiceOptions {
   now?: () => Date;
   timers?: ReminderTimers;
-  notify?: (message: string, actions: readonly string[]) => Promise<string | undefined>;
+  notify?: (message: string, actions: readonly string[], options: ToastNotifyOptions) => Promise<string | undefined>;
+  playSound?: () => void;
 }
 
 const defaultTimers: ReminderTimers = {
@@ -29,11 +33,18 @@ export class ReminderService {
   private timeout: unknown;
   private safety: unknown;
   private stopWatching: (() => void) | undefined;
+  private stopWatchingController: (() => void) | undefined;
   private scheduledDelayMs: number | undefined;
+  private readonly listeners = new Set<() => void>();
   private readonly controller: ReminderController;
   private readonly timers: ReminderTimers;
   private readonly now: () => Date;
-  private readonly notify: (message: string, actions: readonly string[]) => Promise<string | undefined>;
+  private readonly notify: (
+    message: string,
+    actions: readonly string[],
+    options: ToastNotifyOptions,
+  ) => Promise<string | undefined>;
+  private readonly playSound: () => void;
 
   constructor(
     private readonly store: NoteStore,
@@ -48,6 +59,7 @@ export class ReminderService {
       (async () => {
         return undefined;
       });
+    this.playSound = options.playSound ?? (() => undefined);
     this.controller = new ReminderController({
       now: () => this.now(),
       config,
@@ -68,19 +80,53 @@ export class ReminderService {
     return this.scheduledDelayMs;
   }
 
+  onDidChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Open notes whose reminder is due, plus notes whose due toast is still
+   * waiting for Mark Done, Snooze, Open, or Close.
+   */
+  dueAlertNotes(): Note[] {
+    const open = this.store.openNotes();
+    const due = dueNotes(open, this.now());
+    const awaiting = this.controller.awaitingDueIds();
+    if (awaiting.size === 0) {
+      return due;
+    }
+    const seen = new Set(due.map((note) => note.id));
+    const extra = open.filter((note) => awaiting.has(note.id) && !seen.has(note.id));
+    return extra.length === 0 ? due : [...due, ...extra];
+  }
+
   start(): void {
     this.stopWatching?.();
-    this.stopWatching = this.store.onDidChange(() => this.arm());
-    void this.controller.onWorkspaceOpen().finally(() => this.arm());
+    this.stopWatchingController?.();
+    this.stopWatching = this.store.onDidChange(() => {
+      this.arm();
+      this.emitChange();
+    });
+    this.stopWatchingController = this.controller.onDidChange(() => this.emitChange());
+    void this.controller.onWorkspaceOpen().finally(() => {
+      this.arm();
+      this.emitChange();
+    });
     this.clearSafety();
     this.safety = this.timers.setInterval(() => {
-      void this.controller.tick().finally(() => this.arm());
+      void this.controller.tick().finally(() => {
+        this.arm();
+        this.emitChange();
+      });
     }, REMINDER_SAFETY_POLL_MS);
     this.arm();
+    this.emitChange();
   }
 
   refresh(): void {
     this.arm();
+    this.emitChange();
   }
 
   branchChanged(scope: string): void {
@@ -90,6 +136,8 @@ export class ReminderService {
   dispose(): void {
     this.stopWatching?.();
     this.stopWatching = undefined;
+    this.stopWatchingController?.();
+    this.stopWatchingController = undefined;
     this.clearTimeout();
     this.clearSafety();
   }
@@ -114,7 +162,10 @@ export class ReminderService {
     this.timeout = this.timers.setTimeout(() => {
       this.timeout = undefined;
       this.scheduledDelayMs = undefined;
-      void this.controller.tick().finally(() => this.arm());
+      void this.controller.tick().finally(() => {
+        this.arm();
+        this.emitChange();
+      });
     }, delayMs);
   }
 
@@ -133,9 +184,20 @@ export class ReminderService {
     }
   }
 
+  private emitChange(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
   private async showToast(model: ToastModel): Promise<ReturnType<typeof actionFromLabel>> {
     const labels = model.actions.map((action) => ACTION_LABEL[action]);
-    const choice = await this.notify(toastMessage(model), labels);
+    try {
+      this.playSound();
+    } catch {
+      // Audio is optional and must not block the toast.
+    }
+    const choice = await this.notify(toastMessage(model), labels, toastNotifyOptions(model.priority));
     return actionFromLabel(choice);
   }
 }

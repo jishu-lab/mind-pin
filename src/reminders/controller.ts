@@ -26,6 +26,8 @@ export interface ReminderHost {
  */
 export class ReminderController {
   private readonly activeNotes = new Set<string>();
+  private readonly awaitingDue = new Set<string>();
+  private readonly listeners = new Set<() => void>();
   private branchReady = false;
   private branch = UNCLASSIFIED;
   private readonly lastBranchToast = new Map<string, number>();
@@ -38,6 +40,16 @@ export class ReminderController {
 
   get toastOpen(): boolean {
     return this.activeNotes.size > 0;
+  }
+
+  /** Note ids whose due reminder toast is still waiting for an action. */
+  awaitingDueIds(): ReadonlySet<string> {
+    return this.awaitingDue;
+  }
+
+  onDidChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   hasPresentableDueNotes(): boolean {
@@ -133,13 +145,23 @@ export class ReminderController {
       const config = this.host.config();
       const model = bundleNotes([note], { trigger, showNoteText: config.showNoteText });
       if (dueNotes([note], now).length > 0) {
+        this.awaitingDue.add(note.id);
+        this.emitChange();
         await this.host.advanceDue([note.id], now);
       }
       const action = await this.host.showToast(model);
       await this.handleAction(action, model, this.host.now());
     } finally {
       this.activeNotes.delete(note.id);
+      this.awaitingDue.delete(note.id);
+      this.emitChange();
       await this.tick();
+    }
+  }
+
+  private emitChange(): void {
+    for (const listener of this.listeners) {
+      listener();
     }
   }
 

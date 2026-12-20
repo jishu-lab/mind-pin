@@ -281,6 +281,8 @@ test('settings fall back when a value is missing or unknown', () => {
   assert.equal(custom.remindersEnabled, false);
   assert.equal(custom.defaultInterval, 'tomorrow');
   assert.equal(custom.highPriorityAccent, false);
+  assert.equal(custom.reminderSound, true);
+  assert.equal(readConfig(() => ({ sound: false })).reminderSound, false);
   assert.equal(readConfig(() => ({ defaultInterval: 'weekly' })).defaultInterval, '30min');
   assert.equal(readConfig(() => ({ defaultInterval: '1min' })).defaultInterval, '1min');
   assert.equal(readConfig(() => ({ defaultInterval: 'custom', customMinutes: 12 })).customMinutes, 12);
