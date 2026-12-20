@@ -107,6 +107,7 @@ export class QuickNotePanel implements vscode.Disposable {
       currentBranch: this.currentBranch(),
       notes: this.store.notes(),
       defaultInterval: this.config().defaultInterval,
+      defaultCustomMinutes: this.config().customMinutes,
       returnFile: this.anchor ? path.basename(this.anchor.uri.fsPath) : null,
       isMac: process.platform === 'darwin',
     });
@@ -198,5 +199,6 @@ function toInput(draft: DraftPayload): NoteInput {
     tag: draft.tag,
     remind: draft.remind,
     interval: draft.interval,
+    customMinutes: draft.customMinutes,
   };
 }

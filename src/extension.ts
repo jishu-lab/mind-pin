@@ -26,14 +26,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
     (message) => statusBar.flash(message),
   );
-  const reminders = new ReminderService(store, config, {
-    openNote: (id) => {
-      void quickNote.open(id);
+  const reminders = new ReminderService(
+    store,
+    config,
+    {
+      openNote: (id) => {
+        void quickNote.open(id);
+      },
+      focusNotes: () => {
+        void vscode.commands.executeCommand('mindpin.notes.focus');
+      },
     },
-    focusNotes: () => {
-      void vscode.commands.executeCommand('mindpin.notes.focus');
+    {
+      notify: async (message, actions) => {
+        return vscode.window.showInformationMessage(message, { modal: false }, ...actions);
+      },
     },
-  });
+  );
 
   const stopWatchingStore = store.onDidChange(() => {
     statusBar.refresh();
@@ -49,6 +58,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (event.affectsConfiguration('mindpin')) {
         statusBar.refresh();
         sidebar.refresh();
+        reminders.refresh();
       }
     }),
     vscode.window.registerWebviewViewProvider('mindpin.notes', sidebar, {
@@ -68,8 +78,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
   );
 
-  await branches.start();
   reminders.start();
+  await branches.start();
 
   if (store.loadWarning) {
     void vscode.window.showWarningMessage(store.loadWarning);

@@ -18,6 +18,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
     currentBranch: 'feat/auth-flow',
     notes: [],
     defaultInterval: '30min',
+    defaultCustomMinutes: 10,
     returnFile: 'auth.service.ts',
     isMac: false,
   });
@@ -36,6 +37,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
     currentBranch: UNCLASSIFIED,
     notes: [],
     defaultInterval: '2h',
+    defaultCustomMinutes: 10,
     returnFile: null,
     isMac: true,
   });
@@ -58,6 +60,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
     currentBranch: 'feat/auth-flow',
     notes: [],
     defaultInterval: '30min',
+    defaultCustomMinutes: 10,
     returnFile: 'auth.service.ts',
     isMac: false,
   });
@@ -74,6 +77,7 @@ test('quick note defaults to the current branch and restores a draft or an exist
     currentBranch: 'main',
     notes: [existing, sampleNote({ id: 'other', scope: 'fix/cart-totals', tag: 'UX' })],
     defaultInterval: '30min',
+    defaultCustomMinutes: 10,
     returnFile: 'auth.service.ts',
     isMac: false,
   });
@@ -102,6 +106,7 @@ test('webview html uses a nonce CSP and escapes note text', () => {
     currentBranch: 'feat/auth-flow',
     notes: [],
     defaultInterval: '30min',
+    defaultCustomMinutes: 10,
     returnFile: 'auth.service.ts',
     isMac: false,
   });
@@ -119,6 +124,10 @@ test('webview html uses a nonce CSP and escapes note text', () => {
   assert.match(html, /\\u003c\/script>/);
   assert.match(html, /What's on your mind\?/);
   assert.match(html, /Nothing here is required/);
+  assert.match(html, /id="custom-minutes"/);
+  assert.match(html, /body\.vscode-dark/);
+  assert.match(html, /--vscode-dropdown-listBackground/);
+  assert.match(html, /color-scheme: dark/);
 
   const sidebar = renderSidebarHtml({
     nonce: 'side',
@@ -138,6 +147,10 @@ test('webview html uses a nonce CSP and escapes note text', () => {
   });
   assert.equal(sidebar.includes(attack), false);
   assert.match(sidebar, /nonce-side/);
+  assert.match(sidebar, /body\.vscode-light/);
+  assert.match(sidebar, /--vscode-dropdown-background/);
+  assert.match(sidebar, /--vscode-dropdown-foreground/);
+  assert.match(sidebar, /--vscode-dropdown-border/);
   assert.match(safeJsonForScript({ text: attack }), /\\u003c/);
 });
 
@@ -158,6 +171,8 @@ test('status bar count uses the warning treatment only when a high-priority note
 
 test('webview messages with unexpected shapes are ignored', () => {
   assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: false, interval: '30min' } })?.type, 'save');
+  assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: true, interval: 'custom', customMinutes: 7 } })?.type, 'save');
+  assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', scope: 'main', priority: 'low', tag: null, remind: true, interval: '1min' } })?.type, 'save');
   assert.equal(parseQuickNoteMessage({ type: 'save', draft: { text: 'Hi', priority: 'urgent' } }), null);
   assert.deepEqual(parseSidebarMessage({ type: 'filter', scope: 'branch' }), { type: 'filter', scope: 'branch' });
   assert.equal(parseSidebarMessage({ type: 'filter', scope: 'remote' }), null);

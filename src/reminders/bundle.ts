@@ -66,6 +66,12 @@ export function toastDetail(model: ToastModel): string | undefined {
   return parts.length > 0 ? parts.join('\n') : undefined;
 }
 
+/** Non-modal VS Code toasts ignore MessageOptions.detail, so the quoted note lives in the message. */
+export function toastMessage(model: ToastModel): string {
+  const detail = toastDetail(model);
+  return detail ? `${model.title}\n${detail}` : model.title;
+}
+
 export function actionFromLabel(label: string | undefined): ToastAction | undefined {
   if (!label) {
     return undefined;

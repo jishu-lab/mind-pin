@@ -14,6 +14,7 @@ export interface DraftPayload {
   tag: string | null;
   remind: boolean;
   interval: IntervalId;
+  customMinutes: number | null;
 }
 
 export interface QuickNoteState {
@@ -25,6 +26,7 @@ export interface QuickNoteState {
   tag: string | null;
   remind: boolean;
   interval: IntervalId;
+  customMinutes: number;
   scopes: QuickNoteScopeOption[];
   tags: string[];
   returnFile: string | null;
@@ -161,7 +163,22 @@ function parseDraft(value: unknown): DraftPayload | null {
     tag: draft.tag,
     remind: draft.remind,
     interval: draft.interval as IntervalId,
+    customMinutes: readCustomMinutes(draft.customMinutes),
   };
+}
+
+function readCustomMinutes(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
+  return null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {

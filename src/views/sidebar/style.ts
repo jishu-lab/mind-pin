@@ -1,5 +1,6 @@
+import { DROPDOWN_CSS } from '../dropdown-style';
+
 export const SIDEBAR_CSS = `
-:root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -41,17 +42,18 @@ button { cursor: pointer; }
 .sort-wrap { position: relative; display: inline-flex; align-items: center; }
 .sort-wrap select {
   height: 22px;
-  border: none;
+  border: 1px solid var(--vscode-dropdown-border, transparent);
   border-radius: 4px;
-  background: transparent;
-  color: var(--vscode-foreground);
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
   font-size: 12px;
   padding: 0 16px 0 6px;
   appearance: none;
   outline: none;
 }
 .sort-wrap select:hover, .sort-wrap select:focus {
-  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+  background: var(--vscode-dropdown-background);
+  border-color: var(--vscode-focusBorder, var(--vscode-dropdown-border, transparent));
 }
 .sort-wrap::after {
   content: "";
@@ -260,4 +262,10 @@ button.title {
   color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground));
 }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+${DROPDOWN_CSS}
+.sort-wrap select {
+  background-color: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  border-color: var(--vscode-dropdown-border, transparent);
+}
 `;

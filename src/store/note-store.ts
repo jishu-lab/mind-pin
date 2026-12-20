@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { IntervalId, Note, NoteDocument, NoteDraft, NoteInput, Priority } from '../types';
 import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
-import { buildReminder, intervalIdOf } from '../reminders/interval';
+import { buildReminder, intervalIdOf, minutesForInterval, reminderMatches } from '../reminders/interval';
 import { advanceReminder, snoozeReminder } from '../reminders/schedule';
 import { emptyDocument, normalizeDocument } from './normalize';
 
@@ -184,6 +184,9 @@ export class NoteStore {
           interval: draft.interval,
           updatedAt: draft.updatedAt,
         };
+        if (typeof draft.customMinutes === 'number') {
+          this.document.draft.customMinutes = draft.customMinutes;
+        }
       } else {
         this.document.draft = null;
       }
@@ -228,10 +231,13 @@ export class NoteStore {
     if (!input.remind) {
       return { reminder: null, snoozedUntil: null };
     }
-    if (existing?.reminder && intervalIdOf(existing.reminder) === input.interval) {
+    if (input.interval === 'custom' && !minutesForInterval('custom', input.customMinutes)) {
+      throw new Error('Enter a whole number of minutes from 1 to 10080.');
+    }
+    if (existing?.reminder && reminderMatches(existing.reminder, input.interval, input.customMinutes)) {
       return { reminder: structuredClone(existing.reminder), snoozedUntil: existing.snoozedUntil };
     }
-    return { reminder: buildReminder(input.interval, now), snoozedUntil: null };
+    return { reminder: buildReminder(input.interval, now, input.customMinutes), snoozedUntil: null };
   }
 
   private mutate<T>(work: (now: Date) => T, now = this.now()): Promise<T> {
@@ -340,6 +346,9 @@ export function draftFromInput(input: NoteInput, now: Date): NoteDraft | null {
     interval: input.interval,
     updatedAt: now.toISOString(),
   };
+  if (input.interval === 'custom' && typeof input.customMinutes === 'number') {
+    draft.customMinutes = input.customMinutes;
+  }
   const tag = normalizeTag(input.tag);
   if (tag) {
     draft.tag = tag;

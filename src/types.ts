@@ -1,6 +1,6 @@
 export type Priority = 'none' | 'low' | 'medium' | 'high';
 
-export type IntervalId = '30min' | '1h' | '2h' | 'tomorrow';
+export type IntervalId = '1min' | '5min' | '15min' | '30min' | '1h' | '2h' | 'tomorrow' | 'custom';
 
 export type ScopeFilter = 'all' | 'branch' | 'unclassified';
 
@@ -32,6 +32,7 @@ export interface NoteDraft {
   tag?: string;
   remind: boolean;
   interval: IntervalId;
+  customMinutes?: number;
   updatedAt: string;
 }
 
@@ -48,4 +49,5 @@ export interface NoteInput {
   tag?: string | null;
   remind: boolean;
   interval: IntervalId;
+  customMinutes?: number | null;
 }

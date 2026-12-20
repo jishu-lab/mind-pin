@@ -1,5 +1,6 @@
+import { DROPDOWN_CSS } from '../dropdown-style';
+
 export const QUICK_NOTE_CSS = `
-:root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -107,7 +108,8 @@ textarea:focus {
 }
 .select-wrap.has-adornment .adornment { display: inline-flex; }
 .select-wrap select,
-.tag-input {
+.tag-input,
+.custom-interval input {
   height: 26px;
   border-radius: 4px;
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
@@ -177,6 +179,25 @@ textarea:focus {
   margin: 0;
   accent-color: var(--vscode-focusBorder, var(--vscode-button-background));
 }
+.custom-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+.custom-interval[hidden] { display: none; }
+.custom-interval input {
+  width: 72px;
+  padding: 0 8px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border-color: var(--vscode-input-border, var(--vscode-dropdown-border, transparent));
+}
+.custom-interval input:focus {
+  border-color: var(--vscode-focusBorder);
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder);
+}
 .footer {
   display: flex;
   align-items: center;
@@ -220,4 +241,5 @@ textarea:focus {
   .footer { flex-direction: column; align-items: stretch; }
   .actions { justify-content: flex-end; }
 }
+${DROPDOWN_CSS}
 `;

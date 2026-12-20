@@ -58,7 +58,7 @@ Quick Note is a webview editor tab titled **Quick Note**:
 - **Save Note** and `Ctrl+Enter` require non-whitespace text. Every metadata field can stay at its default.
 - Opening an existing note from the sidebar or from a toast uses this same tab, filled in with that note. Saving updates it in place.
 
-Tab order inside the card is the text area, Scope, Priority, Tag, Remind me, the interval, Cancel, then Save Note. Esc closes from any of those controls.
+Tab order inside the card is the text area, Scope, Priority, Tag, Remind me, the interval, the Custom minutes field when it is visible, Cancel, then Save Note. Esc closes from any of those controls.
 
 ### Capture Fields
 
@@ -70,7 +70,7 @@ All metadata is optional. The only content is the sentence the person wrote.
 | Scope | Dropdown | Current Git branch | Branch icon plus the branch name, for example `feat/auth-flow`. Helper text under the row: "Scope defaults to your current branch · pick "Unclassified" if it's not tied to one." |
 | Priority | Dropdown | None | **None**, **Low**, **Medium**, **High**. The menu shows the word and a colored dot. |
 | Tag | Dropdown | None | One plain label, such as `Billing`, `API`, `DevOps`, or `UX`. Stored and shown without a `#`. |
-| Remind me | Checkbox plus interval dropdown | Off, interval **Every 30 min** | Checking the box arms the interval currently shown. Unchecking disarms it and leaves the interval selection in place. |
+| Remind me | Checkbox plus interval dropdown | Off, interval **Every 30 min** | Checking the box arms the interval currently shown. Unchecking disarms it and leaves the interval selection in place. Choosing **Custom…** reveals a minutes field beside the dropdown. |
 
 **Scope options** in v1 are the current branch, **Unclassified**, and any other branch that already has a note in this workspace. MindPin does not list every branch on the remote. When `HEAD` has no branch name (detached, or no Git repository), the default is **Unclassified**.
 
@@ -80,10 +80,14 @@ All metadata is optional. The only content is the sentence the person wrote.
 
 | Interval | When it fires |
 | --- | --- |
+| Every 1 min | Repeating, 1 minute after save and after each fire. |
+| Every 5 min | Repeating, 5 minutes. |
+| Every 15 min | Repeating, 15 minutes. |
 | Every 30 min | Repeating, 30 minutes after save and after each fire. |
 | Every 1 hour | Repeating, 60 minutes. |
 | Every 2 hours | Repeating, 120 minutes. |
 | Tomorrow | Once, at 09:00 local time on the next calendar day. |
+| Custom… | Repeating, any whole number of minutes from 1 to 10080. The minutes field appears beside the dropdown. |
 
 The interval dropdown in the mockups shows **Every 30 min** on a new note and **Every 1 hour** when a reminder is already armed.
 
@@ -165,7 +169,8 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 | --- | --- | --- |
 | `mindpin.reminders.enabled` | `true` | Turns scheduled toasts on or off. Notes, the sidebar, and the status bar stay available when this is off. |
 | `mindpin.reminders.showNoteText` | `true` | Includes the note text in the toast. When off, the toast keeps its title and actions and omits the note lines, for a shared screen or a call. The overflow hint in the mockup points at this setting. |
-| `mindpin.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `30min`, `1h`, `2h`, `tomorrow`. |
+| `mindpin.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`. |
+| `mindpin.reminders.customMinutes` | `10` | Minutes used when the default interval is `custom`, and the starting value of the Custom minutes field. Whole minutes from 1 to 10080. |
 | `mindpin.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
 | `mindpin.reminders.onWorkspaceOpen` | `true` | Shows one toast after startup when any note is still open. |
 | `mindpin.reminders.onBranchSwitch` | `true` | Shows one toast when the Git branch changes and that branch has open notes. |
@@ -217,7 +222,10 @@ MindPin v1 is a TypeScript VS Code extension with no account, no network calls, 
 - `--vscode-button-background`, `--vscode-button-foreground`, `--vscode-button-secondaryBackground`, `--vscode-button-secondaryForeground`
 - `--vscode-badge-background`, `--vscode-badge-foreground`
 - `--vscode-sideBar-background`, `--vscode-sideBar-foreground`, `--vscode-list-hoverBackground`
+- `--vscode-dropdown-background`, `--vscode-dropdown-listBackground`, `--vscode-dropdown-foreground`, `--vscode-dropdown-border`
 - `--vscode-font-family`, `--vscode-font-size`
+
+Native `<select>` controls in Quick Note and the sidebar follow those dropdown tokens. The webview also sets `color-scheme` from `body.vscode-dark`, `body.vscode-light`, `body.vscode-high-contrast`, and `body.vscode-high-contrast-light`, so Windows Chromium paints the open option list in the active theme instead of a light OS popup.
 
 Priority accents fall back in this order, and they are always paired with the words High, Medium, and Low:
 
@@ -257,7 +265,7 @@ Writes are atomic: serialize to a temporary file in the same directory, then ren
 
 `scope` is a branch name or `"unclassified"`. `priority` is `"none"`, `"low"`, `"medium"`, or `"high"`. `tag` is omitted when it is None. A one-shot Tomorrow reminder uses `"kind": "once"` and a `nextAt`, without `everyMinutes`. The v1 document has no file path and no line number. Those fields belong to Phase 2.
 
-The reminder scheduler is in-process. It reads `nextAt` from this file, shows the toast, then advances `nextAt` for repeating reminders or clears a one-shot reminder after it fires. Snooze only changes `nextAt` and `snoozedUntil`.
+The reminder scheduler is in-process. Creating or editing a note rearms a timer for the soonest `nextAt`. When that timer fires, MindPin shows the toast, then advances `nextAt` for repeating reminders or clears a one-shot reminder. Delays longer than Node's timer limit are clamped and rearmed. A short safety poll covers sleep and clock changes. Snooze only changes `nextAt` and `snoozedUntil`. Toast text is sent in the notification message itself, because VS Code ignores `MessageOptions.detail` on non-modal toasts.
 
 ## Phase 2 Roadmap
 

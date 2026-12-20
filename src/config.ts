@@ -1,10 +1,12 @@
-import { INTERVALS } from './constants';
+import { DEFAULT_CUSTOM_MINUTES, INTERVALS } from './constants';
+import { customMinutesOrDefault } from './reminders/interval';
 import type { IntervalId } from './types';
 
 export interface MindPinConfig {
   remindersEnabled: boolean;
   showNoteText: boolean;
   defaultInterval: IntervalId;
+  customMinutes: number;
   onWorkspaceOpen: boolean;
   onBranchSwitch: boolean;
   highPriorityAccent: boolean;
@@ -14,6 +16,7 @@ export const DEFAULT_CONFIG: MindPinConfig = {
   remindersEnabled: true,
   showNoteText: true,
   defaultInterval: '30min',
+  customMinutes: DEFAULT_CUSTOM_MINUTES,
   onWorkspaceOpen: true,
   onBranchSwitch: true,
   highPriorityAccent: true,
@@ -33,6 +36,7 @@ export function readConfig(get: (section: string) => unknown): MindPinConfig {
     remindersEnabled: booleanOr(reminders.enabled, DEFAULT_CONFIG.remindersEnabled),
     showNoteText: booleanOr(reminders.showNoteText, DEFAULT_CONFIG.showNoteText),
     defaultInterval: isIntervalId(interval) ? interval : DEFAULT_CONFIG.defaultInterval,
+    customMinutes: customMinutesOrDefault(reminders.customMinutes, DEFAULT_CONFIG.customMinutes),
     onWorkspaceOpen: booleanOr(reminders.onWorkspaceOpen, DEFAULT_CONFIG.onWorkspaceOpen),
     onBranchSwitch: booleanOr(reminders.onBranchSwitch, DEFAULT_CONFIG.onBranchSwitch),
     highPriorityAccent: booleanOr(statusBar.showHighPriorityAccent, DEFAULT_CONFIG.highPriorityAccent),

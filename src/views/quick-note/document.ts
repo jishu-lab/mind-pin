@@ -51,6 +51,10 @@ export function renderQuickNoteHtml(options: {
       <span class="select-wrap">
         <select id="interval" aria-label="Reminder interval"></select>
       </span>
+      <label class="custom-interval" id="custom-interval" hidden>
+        <input id="custom-minutes" type="number" min="1" max="10080" step="1" inputmode="numeric" aria-label="Custom reminder minutes">
+        <span>min</span>
+      </label>
     </div>
     <div class="footer">
       <p id="return-line">Esc to close · returns right back to the editor</p>

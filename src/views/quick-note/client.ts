@@ -32,6 +32,8 @@ function boot(): void {
   const tagWrap = required<HTMLElement>('tag-wrap');
   const remind = required<HTMLInputElement>('remind');
   const interval = required<HTMLSelectElement>('interval');
+  const customWrap = required<HTMLElement>('custom-interval');
+  const customMinutes = required<HTMLInputElement>('custom-minutes');
   const validation = required<HTMLElement>('validation');
   const returnLine = required<HTMLElement>('return-line');
   const saveHint = required<HTMLElement>('save-hint');
@@ -53,6 +55,7 @@ function boot(): void {
       tag: chosen && chosen !== ADD_TAG ? chosen : null,
       remind: remind.checked,
       interval: interval.value as IntervalId,
+      customMinutes: readMinutes(customMinutes.value),
     };
   };
 
@@ -118,6 +121,8 @@ function boot(): void {
       INTERVALS.map((item) => ({ value: item.id, label: item.label })),
       next.interval,
     );
+    customMinutes.value = String(next.customMinutes);
+    syncCustom();
     saveHint.textContent = next.saveHint;
     returnLine.textContent = next.returnFile
       ? `Esc to close · returns right back to ${next.returnFile}`
@@ -133,6 +138,11 @@ function boot(): void {
     if (!draft.text.trim()) {
       showValidation('Write a few words before saving.');
       text.focus();
+      return;
+    }
+    if (draft.remind && draft.interval === 'custom' && !validCustomMinutes(draft.customMinutes)) {
+      showValidation('Enter a whole number of minutes from 1 to 10080.');
+      customMinutes.focus();
       return;
     }
     window.clearTimeout(draftTimer);
@@ -175,7 +185,14 @@ function boot(): void {
     }
   });
   remind.addEventListener('change', scheduleDraft);
-  interval.addEventListener('change', scheduleDraft);
+  interval.addEventListener('change', () => {
+    syncCustom();
+    scheduleDraft();
+    if (interval.value === 'custom') {
+      customMinutes.focus();
+    }
+  });
+  customMinutes.addEventListener('input', scheduleDraft);
   required<HTMLButtonElement>('save').addEventListener('click', save);
   required<HTMLButtonElement>('cancel').addEventListener('click', cancel);
   document.addEventListener('keydown', (event) => {
@@ -200,6 +217,10 @@ function boot(): void {
       apply(message.state);
     }
   });
+
+  function syncCustom(): void {
+    customWrap.hidden = interval.value !== 'custom';
+  }
 
   apply(state);
   post({ type: 'ready' });
@@ -240,6 +261,18 @@ function required<T extends HTMLElement>(id: string): T {
     throw new Error(`Missing #${id}`);
   }
   return node as T;
+}
+
+function readMinutes(value: string): number | null {
+  if (!value.trim()) {
+    return null;
+  }
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function validCustomMinutes(value: number | null): boolean {
+  return value !== null && Number.isInteger(value) && value >= 1 && value <= 10080;
 }
 
 const scopeIcon = document.getElementById('scope-icon');

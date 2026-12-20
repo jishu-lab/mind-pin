@@ -1,6 +1,6 @@
 import { UNCLASSIFIED } from '../../constants';
 import type { IntervalId, Note, NoteDraft } from '../../types';
-import { intervalIdOf } from '../../reminders/interval';
+import { customMinutesOf, customMinutesOrDefault, intervalIdOf } from '../../reminders/interval';
 import { isOpen } from '../../reminders/schedule';
 import { scopeLabel } from '../../util/text';
 import type { QuickNoteState } from '../messages';
@@ -12,9 +12,11 @@ export function buildQuickNoteState(input: {
   currentBranch: string;
   notes: readonly Note[];
   defaultInterval: IntervalId;
+  defaultCustomMinutes: number;
   returnFile: string | null;
   isMac: boolean;
 }): QuickNoteState {
+  const fallbackMinutes = customMinutesOrDefault(input.defaultCustomMinutes);
   const source = input.note
     ? {
         text: input.note.text,
@@ -23,6 +25,9 @@ export function buildQuickNoteState(input: {
         tag: input.note.tag ?? null,
         remind: input.note.reminder !== null,
         interval: input.note.reminder ? intervalIdOf(input.note.reminder) : input.defaultInterval,
+        customMinutes: input.note.reminder
+          ? customMinutesOf(input.note.reminder, fallbackMinutes)
+          : fallbackMinutes,
       }
     : input.draft
       ? {
@@ -32,6 +37,7 @@ export function buildQuickNoteState(input: {
           tag: input.draft.tag ?? null,
           remind: input.draft.remind,
           interval: input.draft.interval,
+          customMinutes: customMinutesOrDefault(input.draft.customMinutes, fallbackMinutes),
         }
       : {
           text: '',
@@ -40,6 +46,7 @@ export function buildQuickNoteState(input: {
           tag: null,
           remind: false,
           interval: input.defaultInterval,
+          customMinutes: fallbackMinutes,
         };
 
   return {
@@ -51,6 +58,7 @@ export function buildQuickNoteState(input: {
     tag: source.tag,
     remind: source.remind,
     interval: source.interval,
+    customMinutes: source.customMinutes,
     scopes: scopeOptions(input.currentBranch, input.notes, source.scope),
     tags: tagOptions(input.notes, source.tag),
     returnFile: input.returnFile,

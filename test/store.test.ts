@@ -57,6 +57,30 @@ test('store creates, updates, completes, deletes, and restores notes', async () 
   }
 });
 
+test('short and custom reminder intervals persist in notes.json', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const store = testStore(file, {
+      now: () => new Date('2026-12-20T09:00:00.000Z'),
+      newId: sequentialIds(),
+    });
+    await store.load();
+    assert.equal((await store.create(input({ text: 'One minute ping', remind: true, interval: '1min' }))).reminder?.everyMinutes, 1);
+    assert.equal((await store.create(input({ text: 'Five minute ping', remind: true, interval: '5min' }))).reminder?.everyMinutes, 5);
+    assert.equal((await store.create(input({ text: 'Fifteen minute ping', remind: true, interval: '15min' }))).reminder?.everyMinutes, 15);
+    const custom = await store.create(input({ text: 'Custom ping', remind: true, interval: 'custom', customMinutes: 7 }));
+    assert.equal(custom.reminder?.everyMinutes, 7);
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { notes: Array<{ reminder: { everyMinutes: number } }> };
+    assert.deepEqual(saved.notes.map((note) => note.reminder.everyMinutes), [1, 5, 15, 7]);
+    const reloaded = testStore(file);
+    await reloaded.load();
+    assert.deepEqual(reloaded.notes().map((note) => note.reminder?.everyMinutes), [1, 5, 15, 7]);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('blank text is rejected and does not create a file entry', async () => {
   const { dir, cleanup } = await tempDir();
   try {

@@ -5,8 +5,10 @@ import { DEFAULT_CONFIG, readConfig } from '../src/config';
 import type { MindPinConfig } from '../src/config';
 import { UNCLASSIFIED } from '../src/constants';
 import { ReminderController, type ReminderHost } from '../src/reminders/controller';
-import { ACTION_LABEL, bundleNotes, toastDetail } from '../src/reminders/bundle';
-import { computeNextAt, reminderLabel } from '../src/reminders/interval';
+import { ACTION_LABEL, bundleNotes, toastDetail, toastMessage } from '../src/reminders/bundle';
+import { computeNextAt, normalizeCustomMinutes, reminderLabel } from '../src/reminders/interval';
+import { clampTimerDelay } from '../src/reminders/delay';
+import { MAX_TIMER_MS } from '../src/constants';
 import { advanceReminder, dueNotes, snoozeReminder } from '../src/reminders/schedule';
 import { NoteStore } from '../src/store/note-store';
 import type { Note, NoteInput } from '../src/types';
@@ -14,9 +16,22 @@ import { input, tempDir } from './helpers';
 
 test('intervals: repeating offsets and tomorrow at 09:00 local on the next day', () => {
   const afternoon = new Date(2026, 11, 18, 17, 4, 0);
+  assert.equal(computeNextAt('1min', afternoon).getTime() - afternoon.getTime(), 1 * 60_000);
+  assert.equal(computeNextAt('5min', afternoon).getTime() - afternoon.getTime(), 5 * 60_000);
+  assert.equal(computeNextAt('15min', afternoon).getTime() - afternoon.getTime(), 15 * 60_000);
   assert.equal(computeNextAt('30min', afternoon).getTime() - afternoon.getTime(), 30 * 60_000);
   assert.equal(computeNextAt('1h', afternoon).getTime() - afternoon.getTime(), 60 * 60_000);
   assert.equal(computeNextAt('2h', afternoon).getTime() - afternoon.getTime(), 120 * 60_000);
+  assert.equal(computeNextAt('custom', afternoon, 7).getTime() - afternoon.getTime(), 7 * 60_000);
+  assert.equal(normalizeCustomMinutes(1), 1);
+  assert.equal(normalizeCustomMinutes(10080), 10080);
+  assert.equal(normalizeCustomMinutes(0), null);
+  assert.equal(normalizeCustomMinutes(1.5), null);
+  assert.equal(normalizeCustomMinutes(10081), null);
+  assert.equal(reminderLabel({ kind: 'every', everyMinutes: 7, nextAt: afternoon.toISOString() }), 'Every 7 min');
+  assert.equal(clampTimerDelay(-10), 0);
+  assert.equal(clampTimerDelay(60_000), 60_000);
+  assert.equal(clampTimerDelay(MAX_TIMER_MS + 50), MAX_TIMER_MS);
   const tomorrow = computeNextAt('tomorrow', afternoon);
   assert.equal(tomorrow.getFullYear(), 2026);
   assert.equal(tomorrow.getMonth(), 11);
@@ -103,6 +118,8 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   assert.equal(multi.overflow, '+ 1 more note · Turn off previews in Settings');
   assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Snooze 1h']);
   assert.match(toastDetail(multi) ?? '', /more note/);
+  assert.match(toastMessage(single), /Project Notes · Reminder/);
+  assert.match(toastMessage(single), /Ask Ravi if staging Redis TTL changed/);
 
   const twoExtra = bundleNotes([stripe, ravi, extra, note({ id: 'four', priority: 'low' })], {
     trigger: 'schedule',
@@ -259,6 +276,9 @@ test('settings fall back when a value is missing or unknown', () => {
   assert.equal(custom.defaultInterval, 'tomorrow');
   assert.equal(custom.highPriorityAccent, false);
   assert.equal(readConfig(() => ({ defaultInterval: 'weekly' })).defaultInterval, '30min');
+  assert.equal(readConfig(() => ({ defaultInterval: '1min' })).defaultInterval, '1min');
+  assert.equal(readConfig(() => ({ defaultInterval: 'custom', customMinutes: 12 })).customMinutes, 12);
+  assert.equal(readConfig(() => ({ customMinutes: 0 })).customMinutes, 10);
 });
 
 function note(overrides: Partial<Note>): Note {
