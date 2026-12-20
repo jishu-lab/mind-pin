@@ -141,22 +141,17 @@ Reminders use VS Code's native notification toast, anchored in the corner of the
 
 The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its priority when one is set, then its scope and tag when those are set. VS Code draws the notification on one line, so the title and the quoted note are separated with an em dash.
 
-When several notes come due together, MindPin shows one toast:
+When several notes come due together, MindPin shows one toast per note. VS Code stacks those notifications, so a second note does not wait for the first toast to close.
 
-- Title: **Project Notes · {interval} Reminder** (for example **Project Notes · 1h Reminder**).
-- Up to two lines. Each line is a priority dot and the note text, with the scope afterward.
-- An overflow line when more than two are due: "+ {n} more note · Turn off previews in Settings" (pluralized when needed).
-- Buttons: **Open Notes**, **Snooze 30m**, **Snooze 1h**, **Close**.
-
-When a single note comes due:
+Each toast uses the single-note layout:
 
 - Title: **Project Notes · Reminder**.
 - One line: priority when it is not None, then the note text, scope, and tag (for example `Low · Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
 - Buttons: **Mark Done**, **Snooze 30m**, **Open**, **Close**.
 
-**Open Notes** focuses the Notes sidebar. **Open** opens that note in Quick Note. Snooze applies to every note in that toast. **Mark Done** on the single-note toast completes that note. **Close**, and dismissing the toast with ×, leave the reminder schedule unchanged so each repeating note fires again after its own interval. In the multi-note toast, completion stays on the sidebar row and the completion circle, where each note is a separate target.
+**Open** opens that note in Quick Note. **Snooze 30m** moves that note's next reminder out by 30 minutes. **Mark Done** completes that note. **Close**, and dismissing the toast with ×, leave the reminder schedule unchanged so the note fires again after its own interval. The same note does not open a second toast while its current toast is still on screen.
 
-The dashed "Single-note reminder preview" frame in the reminders mockup is an annotation showing the single-note layout beside the multi-note layout. Both layouts are real toasts. The product does not have a separate preview mode.
+The dashed "Single-note reminder preview" frame in the reminders mockup is an annotation showing the single-note layout beside the older multi-note layout. Live reminders now use the single-note toast for each note.
 
 **Passive awareness**, always on while notes are open:
 
@@ -172,12 +167,12 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 | `mindpin.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`. |
 | `mindpin.reminders.customMinutes` | `10` | Minutes used when the default interval is `custom`, and the starting value of the Custom minutes field. Whole minutes from 1 to 10080. |
 | `mindpin.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
-| `mindpin.reminders.onWorkspaceOpen` | `true` | Shows one toast after startup when any note is still open. |
-| `mindpin.reminders.onBranchSwitch` | `true` | Shows one toast when the Git branch changes and that branch has open notes. |
+| `mindpin.reminders.onWorkspaceOpen` | `true` | Shows a toast for each open note after startup. |
+| `mindpin.reminders.onBranchSwitch` | `true` | Shows a toast for each open note on the new branch when the Git branch changes. |
 
-Snooze lengths stay **30m** and **1h**, matching the toast buttons. The toast lists at most two note lines.
+Toast snooze is **30m**. The sidebar snooze menu still offers **30m** and **1h**.
 
-**Workspace open and branch switch.** These two toasts use the same single-note and multi-note layouts. They quote the open notes on the new branch, or the open notes in the workspace at startup. A note's schedule moves forward only when that reminder was already due, so an awareness toast does not delay the next real reminder. MindPin will not stack a second toast for the same notes while one is already on screen, and a branch toast will not repeat for that branch within the next minute and a half. Turning `mindpin.reminders.enabled` off stops all of these toasts. The sidebar, the status bar, and Quick Note stay available.
+**Workspace open and branch switch.** These toasts use the same single-note layout and appear together when several notes qualify. They quote each open note on the new branch, or each open note in the workspace at startup. A note's schedule moves forward only when that reminder was already due, so an awareness toast does not delay the next real reminder. MindPin will not stack a second toast for the same note while that note's toast is already on screen, and a branch toast will not repeat for that branch within the next minute and a half. Turning `mindpin.reminders.enabled` off stops all of these toasts. The sidebar, the status bar, and Quick Note stay available.
 
 ## UX Mockups
 
@@ -199,7 +194,7 @@ The same capture card and sidebar, painted with Light Modern colors and no separ
 
 ![MindPin reminder toasts quoting due notes over the editor in the Dark Modern theme](docs/mockups/03-reminders.png)
 
-Reminders arrive while the code stays on screen. The lower toast is the periodic multi-note reminder: it quotes the Stripe webhook note and the Redis TTL note, names one further note, and offers Open Notes, Snooze 30m, and Snooze 1h. The upper toast is the single-note layout, with Mark Done, Snooze 30m, and Open. The status bar pill has switched to its amber High treatment (`3 Notes · 1 High`).
+Reminders arrive while the code stays on screen. Each due note gets its own toast, with Mark Done, Snooze 30m, Open, and Close. VS Code stacks those toasts when more than one note is due. The status bar pill has switched to its amber High treatment (`3 Notes · 1 High`).
 
 ## Technical Architecture (v1 Defaults)
 

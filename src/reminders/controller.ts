@@ -17,21 +17,15 @@ export interface ReminderHost {
   openNote(id: string): void;
 }
 
-type FollowUp = 'schedule' | { type: 'branch'; branch: string } | null;
-
 /**
  * Decides when a toast is allowed on screen.
+ * Each note gets its own toast. A note that already has an open toast is not
+ * shown again until that toast closes. Different notes appear concurrently.
  * Scheduled reminders advance as soon as the toast is shown so a later tick
- * cannot stack a second copy. Workspace-open and branch toasts advance only
- * the notes that were already due, for the same reason.
+ * cannot stack a second copy of the same note.
  */
 export class ReminderController {
-  private inFlight = false;
-  private followUp: FollowUp = null;
-
-  get toastOpen(): boolean {
-    return this.inFlight;
-  }
+  private readonly activeNotes = new Set<string>();
   private branchReady = false;
   private branch = UNCLASSIFIED;
   private readonly lastBranchToast = new Map<string, number>();
@@ -40,6 +34,17 @@ export class ReminderController {
 
   constructor(private readonly host: ReminderHost) {
     this.startedAt = host.now().getTime();
+  }
+
+  get toastOpen(): boolean {
+    return this.activeNotes.size > 0;
+  }
+
+  hasPresentableDueNotes(): boolean {
+    if (!this.host.config().remindersEnabled) {
+      return false;
+    }
+    return dueNotes(this.host.openNotes(), this.host.now()).some((note) => !this.activeNotes.has(note.id));
   }
 
   async onWorkspaceOpen(): Promise<void> {
@@ -60,7 +65,7 @@ export class ReminderController {
       await this.tick();
       return;
     }
-    await this.present('workspace', notes);
+    await this.presentEach('workspace', notes);
   }
 
   onBranchObserved(next: string): Promise<void> {
@@ -82,11 +87,11 @@ export class ReminderController {
     if (!config.remindersEnabled) {
       return;
     }
-    const due = dueNotes(this.host.openNotes(), this.host.now());
+    const due = dueNotes(this.host.openNotes(), this.host.now()).filter((note) => !this.activeNotes.has(note.id));
     if (due.length === 0) {
       return;
     }
-    await this.present('schedule', due);
+    await this.presentEach('schedule', due);
   }
 
   private async maybeBranchToast(switched: boolean, branch: string): Promise<void> {
@@ -107,42 +112,33 @@ export class ReminderController {
       return;
     }
     this.lastBranchToast.set(branch, now);
-    await this.present('branch', notes);
+    await this.presentEach('branch', notes);
   }
 
-  private async present(trigger: ToastTrigger, notes: readonly Note[]): Promise<void> {
-    if (notes.length === 0) {
+  private async presentEach(trigger: ToastTrigger, notes: readonly Note[]): Promise<void> {
+    const pending = notes.filter((note) => !this.activeNotes.has(note.id));
+    if (pending.length === 0) {
       return;
     }
-    if (this.inFlight) {
-      this.followUp = trigger === 'branch' ? { type: 'branch', branch: this.branch } : 'schedule';
+    await Promise.all(pending.map((note) => this.presentOne(trigger, note)));
+  }
+
+  private async presentOne(trigger: ToastTrigger, note: Note): Promise<void> {
+    if (this.activeNotes.has(note.id)) {
       return;
     }
-    this.inFlight = true;
+    this.activeNotes.add(note.id);
     try {
       const now = this.host.now();
       const config = this.host.config();
-      const model = bundleNotes(notes, { trigger, showNoteText: config.showNoteText });
-      const dueIds = dueNotes(
-        notes.filter((note) => model.noteIds.includes(note.id)),
-        now,
-      ).map((note) => note.id);
-      if (dueIds.length > 0) {
-        await this.host.advanceDue(dueIds, now);
+      const model = bundleNotes([note], { trigger, showNoteText: config.showNoteText });
+      if (dueNotes([note], now).length > 0) {
+        await this.host.advanceDue([note.id], now);
       }
       const action = await this.host.showToast(model);
       await this.handleAction(action, model, this.host.now());
     } finally {
-      this.inFlight = false;
-      const follow = this.followUp;
-      this.followUp = null;
-      if (follow && typeof follow === 'object') {
-        const branchNotes = openNotesForScope(this.host.openNotes(), follow.branch);
-        if (branchNotes.length > 0) {
-          await this.present('branch', branchNotes);
-        }
-      }
-      // A toast that stayed open must not drop later due notes or the next repeat.
+      this.activeNotes.delete(note.id);
       await this.tick();
     }
   }
@@ -169,8 +165,8 @@ export class ReminderController {
       }
       return;
     }
-    if (action === 'snooze30' || action === 'snooze60') {
-      await this.host.snooze(model.noteIds, action === 'snooze30' ? 30 : 60, now);
+    if (action === 'snooze30') {
+      await this.host.snooze(model.noteIds, 30, now);
     }
     // Close and a dismissed toast leave the already-advanced schedule unchanged.
   }

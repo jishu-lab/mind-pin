@@ -5,7 +5,7 @@ import { reminderShort } from './interval';
 
 export type ToastTrigger = 'schedule' | 'workspace' | 'branch';
 
-export type ToastAction = 'markDone' | 'snooze30' | 'snooze60' | 'open' | 'openNotes' | 'close';
+export type ToastAction = 'markDone' | 'snooze30' | 'open' | 'openNotes' | 'close';
 
 export interface ToastModel {
   trigger: ToastTrigger;
@@ -19,7 +19,6 @@ export interface ToastModel {
 export const ACTION_LABEL: Record<ToastAction, string> = {
   markDone: 'Mark Done',
   snooze30: 'Snooze 30m',
-  snooze60: 'Snooze 1h',
   open: 'Open',
   openNotes: 'Open Notes',
   close: 'Close',
@@ -84,9 +83,9 @@ export function actionFromLabel(label: string | undefined): ToastAction | undefi
 function actionsFor(single: boolean, anyReminder: boolean): ToastAction[] {
   const actions: ToastAction[] = single
     ? ['markDone', 'snooze30', 'open', 'close']
-    : ['openNotes', 'snooze30', 'snooze60', 'close'];
+    : ['openNotes', 'snooze30', 'close'];
   if (!anyReminder) {
-    return actions.filter((action) => action !== 'snooze30' && action !== 'snooze60');
+    return actions.filter((action) => action !== 'snooze30');
   }
   return actions;
 }

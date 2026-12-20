@@ -116,7 +116,7 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   assert.match(multi.lines[0] ?? '', /High · Check Stripe webhook retry timeout on 504s \(feat\/auth-flow\)/);
   assert.match(multi.lines[1] ?? '', /Medium · Ask Ravi if staging Redis TTL changed/);
   assert.equal(multi.overflow, '+ 1 more note · Turn off previews in Settings');
-  assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Snooze 1h', 'Close']);
+  assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Close']);
   assert.match(toastDetail(multi) ?? '', /more note/);
   assert.match(toastMessage(single), /Project Notes · Reminder — Medium · Ask Ravi if staging Redis TTL changed/);
   assert.equal(toastMessage(single).includes('\n'), false);
@@ -146,7 +146,7 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   assert.deepEqual(plain.actions, ['markDone', 'open', 'close']);
 });
 
-test('scheduled, workspace, and branch reminders do not stack', async () => {
+test('scheduled, workspace, and branch reminders do not duplicate the same note', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     let now = new Date('2026-12-18T18:00:00.000Z');
@@ -172,44 +172,45 @@ test('scheduled, workspace, and branch reminders do not stack', async () => {
     const controller = new ReminderController(host);
 
     await controller.onWorkspaceOpen();
-    assert.equal(shown.length, 1);
-    assert.equal(shown[0], 'Project Notes · Reminder');
+    assert.equal(shown.length, 3);
+    assert.deepEqual(shown, ['Project Notes · Reminder', 'Project Notes · Reminder', 'Project Notes · Reminder']);
     await controller.onWorkspaceOpen();
     await controller.tick();
-    assert.equal(shown.length, 1);
+    assert.equal(shown.length, 3);
 
     await controller.onBranchObserved('feat/auth-flow');
     const beforeSwitch = store.notes().map((item) => item.scope);
     await controller.onBranchObserved('fix/cart-totals');
-    assert.equal(shown.length, 2);
+    assert.equal(shown.length, 4);
     assert.deepEqual(store.notes().map((item) => item.scope), beforeSwitch);
 
     const branchToastAt = now.getTime();
     now = new Date(branchToastAt + 30_000);
     await controller.onBranchObserved('main');
     await controller.onBranchObserved('fix/cart-totals');
-    assert.equal(shown.length, 2);
+    assert.equal(shown.length, 4);
 
     now = new Date(branchToastAt + 91_000);
     await controller.onBranchObserved('feat/auth-flow');
-    assert.equal(shown.length, 3);
+    assert.equal(shown.length, 6);
     await controller.onBranchObserved(UNCLASSIFIED);
-    assert.equal(shown.length, 3);
+    assert.equal(shown.length, 6);
 
     host.configValue = { ...DEFAULT_CONFIG, remindersEnabled: false };
     now = new Date('2026-12-18T21:00:00.000Z');
     await controller.tick();
-    assert.equal(shown.length, 3);
+    assert.equal(shown.length, 6);
 
     host.configValue = { ...DEFAULT_CONFIG, showNoteText: false };
     await controller.tick();
-    assert.equal(shown.at(-1), 'Project Notes · 1h Reminder');
+    assert.equal(shown.at(-1), 'Project Notes · Reminder');
     assert.equal(host.lastModel?.lines.length, 0);
+    assert.equal(shown.length, 9);
 
     nextAction = 'snooze30';
     now = new Date('2026-12-18T22:00:01.000Z');
     await controller.tick();
-    const snoozed = store.openNotes()[0];
+    const snoozed = store.openNotes().find((item) => item.snoozedUntil);
     assert.equal(snoozed?.reminder?.everyMinutes, 60);
     assert.equal(snoozed?.snoozedUntil, new Date(now.getTime() + 30 * 60_000).toISOString());
 

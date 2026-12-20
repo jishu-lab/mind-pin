@@ -110,7 +110,7 @@ test('two 1 minute notes both fire and then repeat on later cycles', async () =>
   }
 });
 
-test('an open toast does not block later due notes or the next repeat', async () => {
+test('an open toast does not block a different note, and the same note does not stack', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     const clock = new FakeClock(new Date('2026-12-20T09:00:00.000Z'));
@@ -121,9 +121,9 @@ test('an open toast does not block later due notes or the next repeat', async ()
     });
     await store.load();
     const notices: string[] = [];
-    let release: ((value: string | undefined) => void) | undefined;
+    const releases: Array<(value: string | undefined) => void> = [];
     const service = startService(store, clock, notices, () => new Promise((resolve) => {
-      release = resolve;
+      releases.push(resolve);
     }));
     await store.create(input({ text: 'First open toast', remind: true, interval: '1min' }));
     await clock.advance(2_000);
@@ -133,16 +133,19 @@ test('an open toast does not block later due notes or the next repeat', async ()
     await waitFor(() => notices.length === 1);
     assert.equal(store.get('open-1')?.reminder?.nextAt, '2026-12-20T09:02:00.000Z');
 
-    await clock.advance(62_000);
-    await clock.settle();
-    assert.equal(notices.length, 1);
-    assert.equal(store.get('open-1')?.reminder?.nextAt, '2026-12-20T09:02:00.000Z');
-    assert.equal(store.get('open-2')?.reminder?.nextAt, '2026-12-20T09:01:02.000Z');
+    await clock.advance(2_000);
+    await waitFor(() => notices.length === 2);
+    assert.match(notices[1] ?? '', /Second open toast/);
+    assert.equal(store.get('open-2')?.reminder?.nextAt, '2026-12-20T09:02:02.000Z');
 
-    release?.(undefined);
-    await waitFor(() => notices.length >= 2);
-    assert.match(notices.join('\n'), /Second open toast/);
-    assert.match(notices.join('\n'), /First open toast/);
+    await clock.advance(60_000);
+    await clock.settle();
+    assert.equal(notices.length, 2);
+    assert.equal(notices.filter((message) => message.includes('First open toast')).length, 1);
+
+    releases[0]?.(undefined);
+    await waitFor(() => notices.length === 3);
+    assert.match(notices[2] ?? '', /First open toast/);
     service.dispose();
   } finally {
     await cleanup();
