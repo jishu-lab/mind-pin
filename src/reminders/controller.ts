@@ -1,5 +1,5 @@
 import { BRANCH_TOAST_COOLDOWN_MS, UNCLASSIFIED } from '../constants';
-import type { MindPinConfig } from '../config';
+import type { PingNotesConfig } from '../config';
 import type { Note } from '../types';
 import { classifyBranchChange, shouldToastBranch } from '../git/branch';
 import { bundleNotes, type ToastAction, type ToastModel, type ToastTrigger } from './bundle';
@@ -7,7 +7,7 @@ import { dueNotes, openNotesForScope } from './schedule';
 
 export interface ReminderHost {
   now(): Date;
-  config(): MindPinConfig;
+  config(): PingNotesConfig;
   openNotes(): Note[];
   advanceDue(ids: readonly string[], now: Date): Promise<void>;
   snooze(ids: readonly string[], minutes: number, now: Date): Promise<void>;

@@ -172,8 +172,8 @@ test('status bar count uses the warning treatment only when a high-priority note
   assert.deepEqual(statusBarPresentation(0, 0, true), {
     text: '$(note) 0 Notes',
     warning: false,
-    tooltip: 'MindPin — 0 open notes. Click to capture a note.',
-    ariaLabel: 'MindPin, 0 open notes',
+    tooltip: 'PingNotes — 0 open notes. Click to capture a note.',
+    ariaLabel: 'PingNotes, 0 open notes',
   });
   assert.equal(statusBarPresentation(3, 0, true).warning, false);
   const high = statusBarPresentation(3, 1, true);
@@ -188,9 +188,9 @@ test('due reminder status bar uses the due count and ThemeColor tokens', () => {
   assert.equal(dueReminderBackground([]), undefined);
 
   const oneLow = dueStatusBarPresentation([{ text: 'Write ADR for caching layer', priority: 'low' }]);
-  assert.equal(oneLow?.text, '$(bell-dot) 1 MindPin due');
+  assert.equal(oneLow?.text, '$(bell-dot) 1 PingNotes due');
   assert.equal(oneLow?.background, 'statusBarItem.warningBackground');
-  assert.equal(oneLow?.command, 'mindpin.focusNotes');
+  assert.equal(oneLow?.command, 'pingnotes.focusNotes');
   assert.match(oneLow?.tooltip ?? '', /Write ADR for caching layer/);
   assert.match(oneLow?.tooltip ?? '', /Project Notes/);
 
@@ -198,7 +198,7 @@ test('due reminder status bar uses the due count and ThemeColor tokens', () => {
     { text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium' },
     { text: 'No priority set', priority: 'none' },
   ]);
-  assert.equal(mixed?.text, '$(bell-dot) 2 MindPin due');
+  assert.equal(mixed?.text, '$(bell-dot) 2 PingNotes due');
   assert.equal(mixed?.background, 'statusBarItem.warningBackground');
   assert.equal(dueReminderBackground(['medium', 'low', 'none']), 'statusBarItem.warningBackground');
 
@@ -206,7 +206,7 @@ test('due reminder status bar uses the due count and ThemeColor tokens', () => {
     { text: 'Check Stripe webhook retry timeout on 504s', priority: 'high' },
     { text: 'Ask Ravi if staging Redis TTL changed', priority: 'medium' },
   ]);
-  assert.equal(high?.text, '$(bell-dot) 2 MindPin due');
+  assert.equal(high?.text, '$(bell-dot) 2 PingNotes due');
   assert.equal(high?.background, 'statusBarItem.errorBackground');
   assert.equal(dueReminderBackground(['high']), 'statusBarItem.errorBackground');
   assert.equal(dueReminderBackground(['low']), 'statusBarItem.warningBackground');

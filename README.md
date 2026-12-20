@@ -1,6 +1,6 @@
-# MindPin
+# PingNotes
 
-MindPin is a VS Code extension for the moments when a project thought shows up mid-call or mid-edit and has nowhere obvious to go. You write it in plain language, in the center of the editor, and MindPin brings that same sentence back before it disappears.
+PingNotes is a VS Code extension for the moments when a project thought shows up mid-call or mid-edit and has nowhere obvious to go. You write it in plain language, in the center of the editor, and PingNotes brings that same sentence back before it disappears.
 
 A note and a task are the same thing. There is one item: a sentence, with optional scope, priority, tag, and reminder. Marking it done is how a task is completed.
 
@@ -10,13 +10,13 @@ During a call, a code review, or ordinary project work, small follow-ups show up
 
 Capturing them usually means leaving the editor: a separate task app, a scratch file, a chat message to yourself, or a comment you hope you will see again. Each of those has enough friction that the thought stays in your head instead. And once the call moves on, or you switch Git branches, the thought is gone. A note buried on another branch is as lost as a note that was never written.
 
-MindPin lives inside VS Code so the capture step is a keystroke and the reminder step quotes the original words. Notes stay with the workspace, grouped by the branch they belong to, and they remain visible after a checkout or a merge.
+PingNotes lives inside VS Code so the capture step is a keystroke and the reminder step quotes the original words. Notes stay with the workspace, grouped by the branch they belong to, and they remain visible after a checkout or a merge.
 
 ## Design Philosophy
 
-**Low cognitive load, including for neurodivergent users.** MindPin tries to reduce the number of things a person has to remember. There is one kind of item, a small set of optional fields, and the same Quick Note surface for creating and editing. The safe exit is always Esc. Nothing about using it should feel like a chore, and someone who does not write code should still be able to read every label and finish the action.
+**Low cognitive load, including for neurodivergent users.** PingNotes tries to reduce the number of things a person has to remember. There is one kind of item, a small set of optional fields, and the same Quick Note surface for creating and editing. The safe exit is always Esc. Nothing about using it should feel like a chore, and someone who does not write code should still be able to read every label and finish the action.
 
-**Plain human writing.** The body of a note is ordinary sentences. MindPin does not ask people to learn `#tag`, `!high`, `@branch`, or any other inline syntax. Scope, priority, tag, and reminder are labeled controls under the text.
+**Plain human writing.** The body of a note is ordinary sentences. PingNotes does not ask people to learn `#tag`, `!high`, `@branch`, or any other inline syntax. Scope, priority, tag, and reminder are labeled controls under the text.
 
 **Distraction-free capture.** Quick Note opens as its own editor tab on a blank canvas, centered, with the text area focused. The file you were editing stays in the tab strip. It is not drawn behind the card, so there is no code to read, scroll, or accidentally change while you write.
 
@@ -34,7 +34,7 @@ MindPin lives inside VS Code so the capture step is a keystroke and the reminder
 6. The note appears under the current branch in the Notes sidebar. The status bar count and the Activity Bar badge update.
 7. When the reminder is due, a VS Code toast shows the sentence itself, with actions to open it, snooze it, or mark it done.
 
-Esc or **Cancel** also closes the tab and restores the previous editor and cursor. If the text was non-empty, MindPin keeps a workspace draft and restores it the next time Quick Note opens. A successful save clears the draft.
+Esc or **Cancel** also closes the tab and restores the previous editor and cursor. If the text was non-empty, PingNotes keeps a workspace draft and restores it the next time Quick Note opens. A successful save clears the draft.
 
 ### Trigger & Quick Capture
 
@@ -43,7 +43,7 @@ Two entry points open the same Quick Note tab:
 | Entry | Behavior |
 | --- | --- |
 | Status bar pill | Bottom-left, on the left side of the status bar, immediately to the right of the Git branch indicator. Always visible. Reads `3 Notes`, or `0 Notes` when nothing is open. Clicking it opens Quick Note. |
-| Keyboard | `Ctrl+Alt+N` on Windows and Linux, `Cmd+Alt+N` on macOS. Command id: `mindpin.openQuickNote`. |
+| Keyboard | `Ctrl+Alt+N` on Windows and Linux, `Cmd+Alt+N` on macOS. Command id: `pingnotes.openQuickNote`. |
 
 The Activity Bar pin opens the Notes sidebar (below). It does not open the capture tab. The sidebar's **+** button does.
 
@@ -72,7 +72,7 @@ All metadata is optional. The only content is the sentence the person wrote.
 | Tag | Dropdown | None | One plain label, such as `Billing`, `API`, `DevOps`, or `UX`. Stored and shown without a `#`. |
 | Remind me | Checkbox plus interval dropdown | On, interval **Every 30 min** | A new Quick Note starts with Remind me checked. Unchecking disarms it and leaves the interval selection in place. Choosing **Custom…** reveals a minutes field beside the dropdown. Editing an existing note keeps that note's current reminder state. |
 
-**Scope options** in v1 are the current branch, **Unclassified**, and any other branch that already has a note in this workspace. MindPin does not list every branch on the remote. When `HEAD` has no branch name (detached, or no Git repository), the default is **Unclassified**.
+**Scope options** in v1 are the current branch, **Unclassified**, and any other branch that already has a note in this workspace. PingNotes does not list every branch on the remote. When `HEAD` has no branch name (detached, or no Git repository), the default is **Unclassified**.
 
 **Tag options** are **None**, every tag already used in the workspace, and **Add tag…**. Add tag turns the control into a single-line text field for a new label. The label is stored as typed, without a `#`.
 
@@ -141,12 +141,12 @@ Reminders use VS Code's native notification toast, anchored in the corner of the
 
 The toast quotes the note. A count-only message such as "3 notes pending" is not the v1 default. The body is the note's first line, trimmed if it is very long, plus its priority when one is set, then its scope and tag when those are set. VS Code draws the notification on one line, so the title and the quoted note are separated with an em dash. High notes use an error toast, Medium notes use a warning toast, and Low or unset notes use an information toast. Every reminder toast stays non-modal.
 
-When several notes come due together, MindPin shows one toast per note. VS Code stacks those notifications, so a second note does not wait for the first toast to close.
+When several notes come due together, PingNotes shows one toast per note. VS Code stacks those notifications, so a second note does not wait for the first toast to close.
 
 Each toast uses the single-note layout:
 
-- Title: **MindPin**, or **MindPin · 🔴 High**, **MindPin · 🟠 Med**, **MindPin · 🔵 Low** when a priority is set.
-- Preview after an em dash: the note text, scope, and tag (for example `MindPin · 🔵 Low — Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
+- Title: **PingNotes**, or **PingNotes · 🔴 High**, **PingNotes · 🟠 Med**, **PingNotes · 🔵 Low** when a priority is set.
+- Preview after an em dash: the note text, scope, and tag (for example `PingNotes · 🔵 Low — Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
 - Buttons: **Mark Done**, **Snooze 30m**, **Open**, **Close**.
 
 **Open** opens that note in Quick Note. **Snooze 30m** moves that note's next reminder out by 30 minutes. **Mark Done** completes that note. **Close**, and dismissing the toast with ×, leave the reminder schedule unchanged so the note fires again after its own interval. The same note does not open a second toast while its current toast is still on screen.
@@ -156,25 +156,25 @@ The dashed "Single-note reminder preview" frame in the reminders mockup is an an
 **Passive awareness**, always on while notes are open:
 
 - The status bar pill shows the open count. When one or more open notes are High, the pill uses the status-bar warning colors and reads `3 Notes · 1 High`.
-- When one or more reminders are due or still waiting on a toast action, the pill switches to `$(bell-dot) 1 MindPin due` or `$(bell-dot) N MindPin due`. A High due reminder uses the status-bar error background; otherwise the pill uses the warning background. Clicking the due pill opens Project Notes. After every due reminder is marked done, snoozed, deleted, or closed, the pill returns to the open-note count.
+- When one or more reminders are due or still waiting on a toast action, the pill switches to `$(bell-dot) 1 PingNotes due` or `$(bell-dot) N PingNotes due`. A High due reminder uses the status-bar error background; otherwise the pill uses the warning background. Clicking the due pill opens Project Notes. After every due reminder is marked done, snoozed, deleted, or closed, the pill returns to the open-note count.
 - The Activity Bar badge shows the same open count.
 
 **Settings** govern every reminder behavior. Defaults match the mockups.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `mindpin.reminders.enabled` | `true` | Turns scheduled toasts on or off. Notes, the sidebar, and the status bar stay available when this is off. |
-| `mindpin.reminders.showNoteText` | `true` | Includes the note text in the toast. When off, the toast keeps its title and actions and omits the note lines, for a shared screen or a call. The overflow hint in the mockup points at this setting. |
-| `mindpin.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`. |
-| `mindpin.reminders.customMinutes` | `10` | Minutes used when the default interval is `custom`, and the starting value of the Custom minutes field. Whole minutes from 1 to 10080. |
-| `mindpin.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
-| `mindpin.reminders.onWorkspaceOpen` | `true` | Shows a toast for each open note after startup. |
-| `mindpin.reminders.onBranchSwitch` | `true` | Shows a toast for each open note on the new branch when the Git branch changes. |
-| `mindpin.reminders.sound` | `true` | Plays a subtle sound when a MindPin reminder fires. Overlapping fires share one playback. |
+| `pingnotes.reminders.enabled` | `true` | Turns scheduled toasts on or off. Notes, the sidebar, and the status bar stay available when this is off. |
+| `pingnotes.reminders.showNoteText` | `true` | Includes the note text in the toast. When off, the toast keeps its title and actions and omits the note lines, for a shared screen or a call. The overflow hint in the mockup points at this setting. |
+| `pingnotes.reminders.defaultInterval` | `30min` | Interval selected on a new Quick Note. One of `1min`, `5min`, `15min`, `30min`, `1h`, `2h`, `tomorrow`, `custom`. |
+| `pingnotes.reminders.customMinutes` | `10` | Minutes used when the default interval is `custom`, and the starting value of the Custom minutes field. Whole minutes from 1 to 10080. |
+| `pingnotes.statusBar.showHighPriorityAccent` | `true` | Uses the amber warning treatment and the `· N High` suffix when a High note is open. |
+| `pingnotes.reminders.onWorkspaceOpen` | `true` | Shows a toast for each open note after startup. |
+| `pingnotes.reminders.onBranchSwitch` | `true` | Shows a toast for each open note on the new branch when the Git branch changes. |
+| `pingnotes.reminders.sound` | `true` | Plays a subtle sound when a PingNotes reminder fires. Overlapping fires share one playback. |
 
 Toast snooze is **30m**. The sidebar snooze menu still offers **30m** and **1h**.
 
-**Workspace open and branch switch.** These toasts use the same single-note layout and appear together when several notes qualify. They quote each open note on the new branch, or each open note in the workspace at startup. A note's schedule moves forward only when that reminder was already due, so an awareness toast does not delay the next real reminder. MindPin will not stack a second toast for the same note while that note's toast is already on screen, and a branch toast will not repeat for that branch within the next minute and a half. Turning `mindpin.reminders.enabled` off stops all of these toasts. The sidebar, the status bar, and Quick Note stay available.
+**Workspace open and branch switch.** These toasts use the same single-note layout and appear together when several notes qualify. They quote each open note on the new branch, or each open note in the workspace at startup. A note's schedule moves forward only when that reminder was already due, so an awareness toast does not delay the next real reminder. PingNotes will not stack a second toast for the same note while that note's toast is already on screen, and a branch toast will not repeat for that branch within the next minute and a half. Turning `pingnotes.reminders.enabled` off stops all of these toasts. The sidebar, the status bar, and Quick Note stay available.
 
 ## UX Mockups
 
@@ -182,33 +182,33 @@ The thin title strip at the top of each image is an annotation for the mockup. T
 
 ### Centered Quick Capture (Dark Modern)
 
-![MindPin Quick Note centered on a blank canvas in the VS Code Dark Modern theme](docs/mockups/01-capture-dark.png)
+![PingNotes Quick Note centered on a blank canvas in the VS Code Dark Modern theme](docs/mockups/01-capture-dark.png)
 
 A Quick Note tab on a blank dark canvas, with the previous file (`auth.service.ts`) only in the tab strip. The note is a normal sentence. Scope is the current branch `feat/auth-flow`, priority is High, the tag is Billing, and Remind me is on for every hour. The status bar pill (`3 Notes`) sits directly beside the branch name. Save returns to the editor; Esc does the same.
 
 ### Notes Sidebar and Quick Capture (Light Modern)
 
-![MindPin Notes sidebar beside a blank Quick Note card in the VS Code Light Modern theme](docs/mockups/02-capture-light.png)
+![PingNotes Notes sidebar beside a blank Quick Note card in the VS Code Light Modern theme](docs/mockups/02-capture-light.png)
 
 The same capture card and sidebar, painted with Light Modern colors and no separate light-theme stylesheet. **All (5)** is selected, with tag chips and a Priority sort. The current branch is pinned on top, Unclassified follows, and Other branches stay collapsed with "kept until done". The Quick Note beside it is a fresh card: empty text, priority None, tag None, reminder off, scope still defaulting to `feat/auth-flow`.
 
 ### Actionable Reminders
 
-![MindPin reminder toasts quoting due notes over the editor in the Dark Modern theme](docs/mockups/03-reminders.png)
+![PingNotes reminder toasts quoting due notes over the editor in the Dark Modern theme](docs/mockups/03-reminders.png)
 
 Reminders arrive while the code stays on screen. Each due note gets its own toast, with Mark Done, Snooze 30m, Open, and Close. VS Code stacks those toasts when more than one note is due. The status bar pill has switched to its amber High treatment (`3 Notes · 1 High`).
 
 ## Technical Architecture (v1 Defaults)
 
-MindPin v1 is a TypeScript VS Code extension with no account, no network calls, and no external backend. It activates on `onStartupFinished` so the status bar pill and the reminder scheduler exist before the first command.
+PingNotes v1 is a TypeScript VS Code extension with no account, no network calls, and no external backend. It activates on `onStartupFinished` so the status bar pill and the reminder scheduler exist before the first command.
 
-**Git branch.** MindPin reads the built-in Git extension (`vscode.git`), API version 1. The active repository is the one that contains the current editor's document URI, otherwise the first repository in the workspace. The current branch is `repo.state.HEAD.name`. `repo.state.onDidChange` refreshes the sidebar grouping and the default scope for new notes. Existing notes are left on the scope they were saved with.
+**Git branch.** PingNotes reads the built-in Git extension (`vscode.git`), API version 1. The active repository is the one that contains the current editor's document URI, otherwise the first repository in the workspace. The current branch is `repo.state.HEAD.name`. `repo.state.onDidChange` refreshes the sidebar grouping and the default scope for new notes. Existing notes are left on the scope they were saved with.
 
 **UI surfaces.**
 
 - Quick Note is a `WebviewPanel` editor tab in the active editor group.
 - The Notes sidebar is a `WebviewView` in an Activity Bar view container, with `view.badge` for the open count.
-- The status bar item is left-aligned and ordered immediately to the right of the branch indicator. Its usual command is `mindpin.openQuickNote`. While reminders are due, the pill uses `mindpin.focusNotes` so a click opens Project Notes.
+- The status bar item is left-aligned and ordered immediately to the right of the branch indicator. Its usual command is `pingnotes.openQuickNote`. While reminders are due, the pill uses `pingnotes.focusNotes` so a click opens Project Notes.
 - Reminder toasts use `showErrorMessage`, `showWarningMessage`, or `showInformationMessage` from the note priority, always with `modal: false`, so they keep the native notification layout and never take over the editor.
 
 **Theme tokens.** Webviews use the `--vscode-*` variables VS Code provides. Surfaces, text, borders, inputs, focus, buttons, badges, and list hover all come from those tokens, including:
@@ -232,7 +232,7 @@ Priority accents fall back in this order, and they are always paired with the wo
 
 The High status-bar pill uses `--vscode-statusBarItem-warningBackground` and `--vscode-statusBarItem-warningForeground`.
 
-**Storage.** Notes are a single JSON document in extension workspace storage (`ExtensionContext.storageUri`), which VS Code keeps outside the project folder. The file is `mindpin/notes.json`. It is not inside the Git work tree, so commits, checkouts, and merges do not move or delete it. With no folder open, MindPin uses `ExtensionContext.globalStorageUri` and defaults scope to Unclassified.
+**Storage.** Notes are a single JSON document in extension workspace storage (`ExtensionContext.storageUri`), which VS Code keeps outside the project folder. The file is `pingnotes/notes.json`. It is not inside the Git work tree, so commits, checkouts, and merges do not move or delete it. With no folder open, PingNotes uses `ExtensionContext.globalStorageUri` and defaults scope to Unclassified. On first load, if `pingnotes/notes.json` is not on disk yet and a legacy `mindpin/notes.json` is present, PingNotes copies that file into `pingnotes/notes.json` so existing local notes stay available.
 
 Writes are atomic: serialize to a temporary file in the same directory, then rename it over `notes.json`. The document is versioned so a later release can migrate it.
 
@@ -262,7 +262,7 @@ Writes are atomic: serialize to a temporary file in the same directory, then ren
 
 `scope` is a branch name or `"unclassified"`. `priority` is `"none"`, `"low"`, `"medium"`, or `"high"`. `tag` is omitted when it is None. A one-shot Tomorrow reminder uses `"kind": "once"` and a `nextAt`, without `everyMinutes`. The v1 document has no file path and no line number. Those fields belong to Phase 2.
 
-The reminder scheduler is in-process. Creating or editing a note rearms a timer for the soonest `nextAt`. When that timer fires, MindPin shows the toast, then advances `nextAt` for repeating reminders or clears a one-shot reminder. Delays longer than Node's timer limit are clamped and rearmed. A short safety poll covers sleep and clock changes. Snooze only changes `nextAt` and `snoozedUntil`. Toast text is sent in the notification message itself, because VS Code ignores `MessageOptions.detail` on non-modal toasts.
+The reminder scheduler is in-process. Creating or editing a note rearms a timer for the soonest `nextAt`. When that timer fires, PingNotes shows the toast, then advances `nextAt` for repeating reminders or clears a one-shot reminder. Delays longer than Node's timer limit are clamped and rearmed. A short safety poll covers sleep and clock changes. Snooze only changes `nextAt` and `snoozedUntil`. Toast text is sent in the notification message itself, because VS Code ignores `MessageOptions.detail` on non-modal toasts.
 
 ## Phase 2 Roadmap
 
@@ -270,7 +270,7 @@ Phase 2 has two additions. Both stay out of v1 so the first release stays captur
 
 ### Inline file and line comments
 
-Phase 2 adds an anchor in the code: right-click a file, or right-click a specific line, and attach the same kind of note to that spot. In the editor it shows up as an inline thread, in the spirit of a GitHub pull-request comment, built on VS Code's Comments API (`CommentController` and comment threads on a document range). The note remains one MindPin item and still appears in the sidebar and in reminders.
+Phase 2 adds an anchor in the code: right-click a file, or right-click a specific line, and attach the same kind of note to that spot. In the editor it shows up as an inline thread, in the spirit of a GitHub pull-request comment, built on VS Code's Comments API (`CommentController` and comment threads on a document range). The note remains one PingNotes item and still appears in the sidebar and in reminders.
 
 This is explicitly deferred. v1 does not register comment controllers, does not add editor or explorer context-menu commands, and does not store a URI or a line range. Leaving that out keeps the first release to capture, the sidebar, and reminders.
 
@@ -278,7 +278,7 @@ This is explicitly deferred. v1 does not register comment controllers, does not 
 
 Phase 2 also has to find a low-friction way to sync the same notes across devices. The capture step should not grow a sign-in, a second app, or a new thing to remember. Local `notes.json` stays the source of truth while a machine is offline, and a later sync fills in what the other devices wrote.
 
-Options to evaluate, and keep or drop based on how little they ask of the person using MindPin:
+Options to evaluate, and keep or drop based on how little they ask of the person using PingNotes:
 
 - **VS Code Settings Sync, or syncing through `globalState`.** Notes would travel with the editor profile the person already uses. This needs a check that workspace-scoped notes do not leak into the wrong folder, and that a machine with no network still reads and writes the local file.
 - **A private GitHub Gist.** One secret gist per person, updated from the local document. This needs a quiet GitHub sign-in, conflict handling when two machines edit before either has synced, and a way to keep the gist private.
@@ -302,10 +302,10 @@ npm run lint
 ### Extension Development Host
 
 1. Open this folder in VS Code.
-2. Press **F5**. The **Run MindPin** launch configuration builds the extension and opens an Extension Development Host.
+2. Press **F5**. The **Run PingNotes** launch configuration builds the extension and opens an Extension Development Host.
 3. In that window, open a folder that is a Git repository.
 4. Click the **Notes** status bar pill, or press `Ctrl+Alt+N` (`Cmd+Alt+N` on macOS), and save a note.
-5. Open the MindPin icon in the Activity Bar. The note is grouped under the current branch.
+5. Open the PingNotes icon in the Activity Bar. The note is grouped under the current branch.
 6. Arm a reminder, or check out a branch that already has open notes, and confirm the toast quotes the note.
 
 ### Package

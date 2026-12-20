@@ -79,10 +79,10 @@ test('due reminder toasts keep colored titles and route notify by priority', asy
     service.start();
     await waitFor(() => calls.length === 4);
     const byText = Object.fromEntries(calls.map((call) => [call.message, call]));
-    assert.equal(byText['MindPin · 🔴 High — High due note — feat/auth-flow']?.severity, 'error');
-    assert.equal(byText['MindPin · 🟠 Med — Medium due note — feat/auth-flow']?.severity, 'warning');
-    assert.equal(byText['MindPin · 🔵 Low — Low due note — feat/auth-flow']?.severity, 'info');
-    assert.equal(byText['MindPin — Plain due note — feat/auth-flow']?.severity, 'info');
+    assert.equal(byText['PingNotes · 🔴 High — High due note — feat/auth-flow']?.severity, 'error');
+    assert.equal(byText['PingNotes · 🟠 Med — Medium due note — feat/auth-flow']?.severity, 'warning');
+    assert.equal(byText['PingNotes · 🔵 Low — Low due note — feat/auth-flow']?.severity, 'info');
+    assert.equal(byText['PingNotes — Plain due note — feat/auth-flow']?.severity, 'info');
     for (const call of calls) {
       assert.equal(call.modal, false);
       assert.deepEqual(call.actions, ['Mark Done', 'Snooze 30m', 'Open', 'Close']);
@@ -91,7 +91,7 @@ test('due reminder toasts keep colored titles and route notify by priority', asy
     const due = service.dueAlertNotes();
     assert.equal(due.length, 4);
     const presentation = dueStatusBarPresentation(due);
-    assert.equal(presentation?.text, '$(bell-dot) 4 MindPin due');
+    assert.equal(presentation?.text, '$(bell-dot) 4 PingNotes due');
     assert.equal(presentation?.background, 'statusBarItem.errorBackground');
     assert.equal(dueReminderBackground(due.map((note) => note.priority)), 'statusBarItem.errorBackground');
 
@@ -250,10 +250,10 @@ test('bundled toast models keep the note priority used for severity', () => {
   assert.equal(toastNotifyOptions(medium.priority).severity, 'warning');
   assert.equal(toastNotifyOptions(low.priority).severity, 'info');
   assert.equal(toastNotifyOptions(none.priority).severity, 'info');
-  assert.equal(high.title, 'MindPin · 🔴 High');
-  assert.equal(medium.title, 'MindPin · 🟠 Med');
-  assert.equal(low.title, 'MindPin · 🔵 Low');
-  assert.equal(none.title, 'MindPin');
+  assert.equal(high.title, 'PingNotes · 🔴 High');
+  assert.equal(medium.title, 'PingNotes · 🟠 Med');
+  assert.equal(low.title, 'PingNotes · 🔵 Low');
+  assert.equal(none.title, 'PingNotes');
 });
 
 function idleTimers() {

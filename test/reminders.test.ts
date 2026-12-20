@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_CONFIG, readConfig } from '../src/config';
-import type { MindPinConfig } from '../src/config';
+import type { PingNotesConfig } from '../src/config';
 import { UNCLASSIFIED } from '../src/constants';
 import { ReminderController, type ReminderHost } from '../src/reminders/controller';
 import { ACTION_LABEL, bundleNotes, toastDetail, toastMessage } from '../src/reminders/bundle';
@@ -105,24 +105,24 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
     reminder: { kind: 'every', everyMinutes: 60, nextAt: '2026-12-18T17:00:00.000Z' },
   });
   const single = bundleNotes([ravi], { trigger: 'schedule', showNoteText: true });
-  assert.equal(single.title, 'MindPin · 🟠 Med');
+  assert.equal(single.title, 'PingNotes · 🟠 Med');
   assert.deepEqual(single.lines, ['Ask Ravi if staging Redis TTL changed — feat/auth-flow · API']);
   assert.equal(single.overflow, null);
   assert.deepEqual(single.actions.map((action) => ACTION_LABEL[action]), ['Mark Done', 'Snooze 30m', 'Open', 'Close']);
 
   const multi = bundleNotes([extra, stripe, ravi], { trigger: 'schedule', showNoteText: true });
-  assert.equal(multi.title, 'MindPin');
+  assert.equal(multi.title, 'PingNotes');
   assert.equal(multi.lines.length, 2);
   assert.match(multi.lines[0] ?? '', /🔴 High · Check Stripe webhook retry timeout on 504s \(feat\/auth-flow\)/);
   assert.match(multi.lines[1] ?? '', /🟠 Med · Ask Ravi if staging Redis TTL changed/);
   assert.equal(multi.overflow, '+ 1 more note · Turn off previews in Settings');
   assert.deepEqual(multi.actions.map((action) => ACTION_LABEL[action]), ['Open Notes', 'Snooze 30m', 'Close']);
   assert.match(toastDetail(multi) ?? '', /more note/);
-  assert.equal(toastMessage(single), 'MindPin · 🟠 Med — Ask Ravi if staging Redis TTL changed — feat/auth-flow · API');
-  assert.equal(bundleNotes([stripe], { trigger: 'schedule', showNoteText: true }).title, 'MindPin · 🔴 High');
+  assert.equal(toastMessage(single), 'PingNotes · 🟠 Med — Ask Ravi if staging Redis TTL changed — feat/auth-flow · API');
+  assert.equal(bundleNotes([stripe], { trigger: 'schedule', showNoteText: true }).title, 'PingNotes · 🔴 High');
   assert.equal(
     bundleNotes([note({ id: 'low', priority: 'low', text: 'Low preview' })], { trigger: 'schedule', showNoteText: true }).title,
-    'MindPin · 🔵 Low',
+    'PingNotes · 🔵 Low',
   );
   assert.equal(toastMessage(single).includes('\n'), false);
 
@@ -135,14 +135,14 @@ test('toasts quote note text, bundle overflow, and drop previews when asked', ()
   const hidden = bundleNotes([stripe, ravi, extra], { trigger: 'schedule', showNoteText: false });
   assert.deepEqual(hidden.lines, []);
   assert.equal(hidden.overflow, null);
-  assert.equal(hidden.title, 'MindPin');
+  assert.equal(hidden.title, 'PingNotes');
   assert.equal(toastDetail(hidden), undefined);
 
   const mixed = bundleNotes(
     [stripe, note({ id: 'tomorrow', reminder: { kind: 'once', nextAt: '2026-12-19T17:00:00.000Z' }, priority: 'low' })],
     { trigger: 'schedule', showNoteText: true },
   );
-  assert.equal(mixed.title, 'MindPin');
+  assert.equal(mixed.title, 'PingNotes');
 
   const plain = bundleNotes([note({ reminder: null, text: 'No reminder here' })], {
     trigger: 'branch',
@@ -178,7 +178,7 @@ test('scheduled, workspace, and branch reminders do not duplicate the same note'
 
     await controller.onWorkspaceOpen();
     assert.equal(shown.length, 3);
-    assert.deepEqual(new Set(shown), new Set(['MindPin · 🔴 High', 'MindPin · 🟠 Med', 'MindPin']));
+    assert.deepEqual(new Set(shown), new Set(['PingNotes · 🔴 High', 'PingNotes · 🟠 Med', 'PingNotes']));
     await controller.onWorkspaceOpen();
     await controller.tick();
     assert.equal(shown.length, 3);
@@ -208,7 +208,7 @@ test('scheduled, workspace, and branch reminders do not duplicate the same note'
 
     host.configValue = { ...DEFAULT_CONFIG, showNoteText: false };
     await controller.tick();
-    assert.match(shown.at(-1) ?? '', /^MindPin/);
+    assert.match(shown.at(-1) ?? '', /^PingNotes/);
     assert.equal(host.lastModel?.lines.length, 0);
     assert.equal(shown.length, 9);
 
@@ -270,10 +270,10 @@ test('resolving HEAD during startup is not a branch switch', async () => {
 test('settings fall back when a value is missing or unknown', () => {
   assert.deepEqual(readConfig(() => undefined), DEFAULT_CONFIG);
   const custom = readConfig((section) => {
-    if (section === 'mindpin.reminders') {
+    if (section === 'pingnotes.reminders') {
       return { enabled: false, showNoteText: false, defaultInterval: 'tomorrow', onBranchSwitch: false, onWorkspaceOpen: false };
     }
-    if (section === 'mindpin.statusBar') {
+    if (section === 'pingnotes.statusBar') {
       return { showHighPriorityAccent: false };
     }
     return undefined;
@@ -312,7 +312,7 @@ function fakeHost(
   store: NoteStore,
   now: () => Date,
   onToast: (model: ReturnType<typeof bundleNotes>) => 'snooze30' | 'markDone' | undefined,
-): ReminderHost & { configValue: MindPinConfig; lastModel?: ReturnType<typeof bundleNotes> } {
+): ReminderHost & { configValue: PingNotesConfig; lastModel?: ReturnType<typeof bundleNotes> } {
   const host = {
     configValue: { ...DEFAULT_CONFIG },
     lastModel: undefined as ReturnType<typeof bundleNotes> | undefined,

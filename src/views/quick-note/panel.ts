@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { MindPinConfig } from '../../config';
+import type { PingNotesConfig } from '../../config';
 import type { NoteInput } from '../../types';
 import { createNonce } from '../../util/nonce';
 import { draftFromInput, type NoteStore } from '../../store/note-store';
@@ -27,12 +27,12 @@ export class QuickNotePanel implements vscode.Disposable {
     private readonly context: vscode.ExtensionContext,
     private readonly store: NoteStore,
     private readonly currentBranch: () => string,
-    private readonly config: () => MindPinConfig,
+    private readonly config: () => PingNotesConfig,
     private readonly flash: (message: string) => void,
   ) {}
 
   register(): vscode.Disposable {
-    return vscode.window.registerWebviewPanelSerializer('mindpin.quickNote', {
+    return vscode.window.registerWebviewPanelSerializer('pingnotes.quickNote', {
       deserializeWebviewPanel: async (panel) => {
         this.attach(panel);
       },
@@ -47,7 +47,7 @@ export class QuickNotePanel implements vscode.Disposable {
     this.revision += 1;
     if (!this.panel) {
       this.captureAnchor();
-      const panel = vscode.window.createWebviewPanel('mindpin.quickNote', 'Quick Note', vscode.ViewColumn.Active, {
+      const panel = vscode.window.createWebviewPanel('pingnotes.quickNote', 'Quick Note', vscode.ViewColumn.Active, {
         enableScripts: true,
         retainContextWhenHidden: true,
         localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
@@ -148,7 +148,7 @@ export class QuickNotePanel implements vscode.Disposable {
         await this.store.clearDraft();
       }
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'MindPin could not save that note.';
+      const detail = error instanceof Error ? error.message : 'PingNotes could not save that note.';
       this.panel?.webview.postMessage({ type: 'invalid', message: detail });
       return;
     }

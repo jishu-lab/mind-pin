@@ -1,5 +1,5 @@
 import { REMINDER_SAFETY_POLL_MS } from '../constants';
-import type { MindPinConfig } from '../config';
+import type { PingNotesConfig } from '../config';
 import type { NoteStore } from '../store/note-store';
 import type { Note } from '../types';
 import { ACTION_LABEL, actionFromLabel, toastMessage, type ToastModel } from './bundle';
@@ -48,7 +48,7 @@ export class ReminderService {
 
   constructor(
     private readonly store: NoteStore,
-    private readonly config: () => MindPinConfig,
+    private readonly config: () => PingNotesConfig,
     actions: { openNote(id: string): void; focusNotes(): void },
     options: ReminderServiceOptions = {},
   ) {

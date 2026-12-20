@@ -41,7 +41,7 @@ test('a custom minute reminder persists, schedules, and fires', async () => {
 
     await clock.advance(7 * 60_000);
     await waitFor(() => notices.length === 1);
-    assert.match(notices[0] ?? '', /MindPin/);
+    assert.match(notices[0] ?? '', /PingNotes/);
     assert.match(notices[0] ?? '', /Ping the custom reminder/);
     service.dispose();
   } finally {
@@ -97,8 +97,8 @@ test('two 1 minute notes both fire and then repeat on later cycles', async () =>
 
     await clock.advance(60_000);
     await waitFor(() => notices.length === 2);
-    assert.match(notices[0] ?? '', /MindPin · 🔵 Low — This is a test note/);
-    assert.match(notices[1] ?? '', /MindPin · 🟠 Med — This is another test note/);
+    assert.match(notices[0] ?? '', /PingNotes · 🔵 Low — This is a test note/);
+    assert.match(notices[1] ?? '', /PingNotes · 🟠 Med — This is another test note/);
 
     await clock.advance(60_000);
     await waitFor(() => notices.length === 4);

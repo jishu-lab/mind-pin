@@ -5,10 +5,10 @@ export function registerCommands(deps: {
   focusNotes(): void;
 }): vscode.Disposable[] {
   return [
-    vscode.commands.registerCommand('mindpin.openQuickNote', (noteId?: string) => {
+    vscode.commands.registerCommand('pingnotes.openQuickNote', (noteId?: string) => {
       void deps.openQuickNote(typeof noteId === 'string' ? noteId : undefined);
     }),
-    vscode.commands.registerCommand('mindpin.focusNotes', () => {
+    vscode.commands.registerCommand('pingnotes.focusNotes', () => {
       deps.focusNotes();
     }),
   ];

@@ -26,7 +26,7 @@ function boot(): void {
   if (!root) {
     return;
   }
-  let state = window.__MINDPIN_STATE__ as SidebarViewState;
+  let state = window.__PINGNOTES_STATE__ as SidebarViewState;
   let menu: HTMLDivElement | undefined;
 
   const post = (message: SidebarToHost) => vscode.postMessage(message);

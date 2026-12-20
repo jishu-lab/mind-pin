@@ -7,5 +7,5 @@ interface VsCodeWebviewApi {
 declare function acquireVsCodeApi(): VsCodeWebviewApi;
 
 interface Window {
-  __MINDPIN_STATE__?: unknown;
+  __PINGNOTES_STATE__?: unknown;
 }

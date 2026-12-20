@@ -33,7 +33,7 @@ export function renderDocument(options: {
 </head>
 <body>
 ${options.body}
-<script nonce="${options.nonce}">window.__MINDPIN_STATE__ = ${state};</script>
+<script nonce="${options.nonce}">window.__PINGNOTES_STATE__ = ${state};</script>
 <script nonce="${options.nonce}" src="${options.scriptUri}"></script>
 </body>
 </html>`;

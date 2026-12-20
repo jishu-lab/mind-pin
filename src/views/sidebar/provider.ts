@@ -5,7 +5,7 @@ import { parseSidebarMessage, type SidebarViewState } from '../messages';
 import { renderSidebarHtml } from './document';
 import { applySidebarMessage, normalizeSidebarUi, sidebarModelFor, type SidebarUiState } from './session';
 
-const UI_KEY = 'mindpin.sidebar';
+const UI_KEY = 'pingnotes.sidebar';
 
 export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private view: vscode.WebviewView | undefined;

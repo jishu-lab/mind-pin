@@ -1,15 +1,53 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { UNCLASSIFIED } from '../src/constants';
 import { buildSidebar } from '../src/store/grouping';
-import { notesFilePath } from '../src/store/paths';
+import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from '../src/store/paths';
 import { input, tempDir, testStore } from './helpers';
 
-test('notes file lives under mindpin/ and falls back to global storage', () => {
-  assert.equal(notesFilePath(undefined, '/global'), path.join('/global', 'mindpin', 'notes.json'));
-  assert.equal(notesFilePath('/workspace', '/global'), path.join('/workspace', 'mindpin', 'notes.json'));
+test('notes file lives under pingnotes/ and falls back to global storage', () => {
+  assert.equal(notesFilePath(undefined, '/global'), path.join('/global', 'pingnotes', 'notes.json'));
+  assert.equal(notesFilePath('/workspace', '/global'), path.join('/workspace', 'pingnotes', 'notes.json'));
+  assert.equal(legacyNotesFilePath('/workspace', '/global'), path.join('/workspace', 'mindpin', 'notes.json'));
+});
+
+test('legacy mindpin/notes.json is copied into pingnotes/notes.json once', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const current = notesFilePath(dir, dir);
+    const legacy = legacyNotesFilePath(dir, dir);
+    await mkdir(path.dirname(legacy), { recursive: true });
+    await writeFile(legacy, JSON.stringify({
+      version: 1,
+      notes: [{
+        id: 'legacy-1',
+        text: 'Keep this existing note',
+        scope: 'feat/auth-flow',
+        priority: 'high',
+        reminder: null,
+        createdAt: '2026-12-18T17:04:00.000Z',
+        updatedAt: '2026-12-18T17:04:00.000Z',
+        completedAt: null,
+        snoozedUntil: null,
+      }],
+    }), 'utf8');
+
+    assert.equal(await migrateLegacyNotesFile(current, legacy), true);
+    const store = testStore(current);
+    await store.load();
+    assert.equal(store.notes()[0]?.text, 'Keep this existing note');
+    assert.equal(JSON.parse(await readFile(current, 'utf8')).notes[0].id, 'legacy-1');
+
+    await writeFile(legacy, JSON.stringify({ version: 1, notes: [] }), 'utf8');
+    assert.equal(await migrateLegacyNotesFile(current, legacy), false);
+    const reloaded = testStore(current);
+    await reloaded.load();
+    assert.equal(reloaded.notes()[0]?.text, 'Keep this existing note');
+  } finally {
+    await cleanup();
+  }
 });
 
 test('store creates, updates, completes, deletes, and restores notes', async () => {
@@ -17,7 +55,7 @@ test('store creates, updates, completes, deletes, and restores notes', async () 
   try {
     let tick = new Date('2026-12-18T17:00:00.000Z');
     let count = 0;
-    const store = testStore(path.join(dir, 'mindpin', 'notes.json'), {
+    const store = testStore(path.join(dir, 'pingnotes', 'notes.json'), {
       now: () => tick,
       newId: () => `id-${++count}`,
     });
@@ -201,7 +239,7 @@ test('priority and recency sorting, tag filtering, and branch scoping keep every
 test('persistence is atomic and round-trips the documented document', async () => {
   const { dir, cleanup } = await tempDir();
   try {
-    const file = path.join(dir, 'mindpin', 'notes.json');
+    const file = path.join(dir, 'pingnotes', 'notes.json');
     const store = testStore(file, {
       now: () => new Date('2026-12-18T17:04:00.000Z'),
       newId: () => 'b7e1c2a0-4f0a-4a1e-9c2d-6a0e9f2b1c33',
@@ -214,7 +252,7 @@ test('persistence is atomic and round-trips the documented document', async () =
       remind: true,
       interval: '1h',
     }));
-    const files = await readdir(path.join(dir, 'mindpin'));
+    const files = await readdir(path.join(dir, 'pingnotes'));
     assert.deepEqual(files, ['notes.json']);
     const saved = JSON.parse(await readFile(file, 'utf8')) as { version: number; notes: Array<Record<string, unknown>> };
     assert.equal(saved.version, 1);

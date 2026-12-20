@@ -15,7 +15,7 @@ export interface DueStatusPresentation {
   tooltip: string;
   ariaLabel: string;
   background: StatusBarBackground;
-  command: 'mindpin.focusNotes';
+  command: 'pingnotes.focusNotes';
 }
 
 export function statusBarPresentation(openCount: number, highCount: number, accent: boolean): StatusPresentation {
@@ -27,8 +27,8 @@ export function statusBarPresentation(openCount: number, highCount: number, acce
   return {
     text,
     warning,
-    tooltip: `MindPin — ${detail}. Click to capture a note.`,
-    ariaLabel: `MindPin, ${detail}`,
+    tooltip: `PingNotes — ${detail}. Click to capture a note.`,
+    ariaLabel: `PingNotes, ${detail}`,
   };
 }
 
@@ -44,15 +44,15 @@ export function dueStatusBarPresentation(notes: readonly Pick<Note, 'text' | 'pr
     return undefined;
   }
   const count = notes.length;
-  const text = count === 1 ? '$(bell-dot) 1 MindPin due' : `$(bell-dot) ${count} MindPin due`;
+  const text = count === 1 ? '$(bell-dot) 1 PingNotes due' : `$(bell-dot) ${count} PingNotes due`;
   const titles = notes.map((note) => firstLine(note.text, 80)).filter((title) => title.length > 0);
   const listed = titles.length > 0 ? titles.join('\n') : `${count} due reminder${count === 1 ? '' : 's'}`;
   const background = dueReminderBackground(notes.map((note) => note.priority)) ?? 'statusBarItem.warningBackground';
   return {
     text,
-    tooltip: `MindPin due reminders:\n${listed}\nClick to open Project Notes.`,
-    ariaLabel: count === 1 ? 'MindPin, 1 due reminder' : `MindPin, ${count} due reminders`,
+    tooltip: `PingNotes due reminders:\n${listed}\nClick to open Project Notes.`,
+    ariaLabel: count === 1 ? 'PingNotes, 1 due reminder' : `PingNotes, ${count} due reminders`,
     background,
-    command: 'mindpin.focusNotes',
+    command: 'pingnotes.focusNotes',
   };
 }

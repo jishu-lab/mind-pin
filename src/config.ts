@@ -2,7 +2,7 @@ import { DEFAULT_CUSTOM_MINUTES, INTERVALS } from './constants';
 import { customMinutesOrDefault } from './reminders/interval';
 import type { IntervalId } from './types';
 
-export interface MindPinConfig {
+export interface PingNotesConfig {
   remindersEnabled: boolean;
   showNoteText: boolean;
   defaultInterval: IntervalId;
@@ -13,7 +13,7 @@ export interface MindPinConfig {
   highPriorityAccent: boolean;
 }
 
-export const DEFAULT_CONFIG: MindPinConfig = {
+export const DEFAULT_CONFIG: PingNotesConfig = {
   remindersEnabled: true,
   showNoteText: true,
   defaultInterval: '30min',
@@ -30,9 +30,9 @@ export function isIntervalId(value: unknown): value is IntervalId {
   return typeof value === 'string' && INTERVAL_IDS.has(value);
 }
 
-export function readConfig(get: (section: string) => unknown): MindPinConfig {
-  const reminders = objectSection(get('mindpin.reminders'));
-  const statusBar = objectSection(get('mindpin.statusBar'));
+export function readConfig(get: (section: string) => unknown): PingNotesConfig {
+  const reminders = objectSection(get('pingnotes.reminders'));
+  const statusBar = objectSection(get('pingnotes.statusBar'));
   const interval = reminders.defaultInterval;
   return {
     remindersEnabled: booleanOr(reminders.enabled, DEFAULT_CONFIG.remindersEnabled),

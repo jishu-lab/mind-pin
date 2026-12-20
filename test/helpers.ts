@@ -5,7 +5,7 @@ import { NoteStore, type StoreOptions } from '../src/store/note-store';
 import type { NoteInput } from '../src/types';
 
 export async function tempDir(): Promise<{ dir: string; cleanup: () => Promise<void> }> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'mindpin-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'pingnotes-'));
   return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
 

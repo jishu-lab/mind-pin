@@ -252,7 +252,7 @@ function scopeClass(node: HTMLElement | null, on: boolean): void {
 }
 
 function readState(): QuickNoteState {
-  return window.__MINDPIN_STATE__ as QuickNoteState;
+  return window.__PINGNOTES_STATE__ as QuickNoteState;
 }
 
 function required<T extends HTMLElement>(id: string): T {

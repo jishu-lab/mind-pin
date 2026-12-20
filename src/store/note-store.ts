@@ -41,7 +41,7 @@ export class NoteStore {
       if (error instanceof SyntaxError) {
         await this.preserveCorruptFile();
         this.document = emptyDocument();
-        this.loadWarning = 'MindPin could not read notes.json. The previous file was kept beside it.';
+        this.loadWarning = 'PingNotes could not read notes.json. The previous file was kept beside it.';
         return;
       }
       throw error;

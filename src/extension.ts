@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
-import { readConfig, type MindPinConfig } from './config';
+import { readConfig, type PingNotesConfig } from './config';
 import { registerCommands } from './commands/register';
 import { BranchTracker } from './git/branch-tracker';
 import { ReminderService } from './reminders/service';
 import { ReminderSound } from './reminders/sound';
-import { notesFilePath } from './store/paths';
+import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from './store/paths';
 import { NoteStore } from './store/note-store';
 import { QuickNotePanel } from './views/quick-note/panel';
 import { NotesSidebarProvider } from './views/sidebar/provider';
@@ -12,10 +12,14 @@ import { StatusBarController } from './views/status-bar';
 import type { Note } from './types';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const store = new NoteStore(notesFilePath(context.storageUri?.fsPath, context.globalStorageUri.fsPath));
+  const storagePath = context.storageUri?.fsPath;
+  const globalStoragePath = context.globalStorageUri.fsPath;
+  const notesPath = notesFilePath(storagePath, globalStoragePath);
+  await migrateLegacyNotesFile(notesPath, legacyNotesFilePath(storagePath, globalStoragePath));
+  const store = new NoteStore(notesPath);
   await store.load();
 
-  const config = (): MindPinConfig => readConfig((section) => vscode.workspace.getConfiguration().get(section));
+  const config = (): PingNotesConfig => readConfig((section) => vscode.workspace.getConfiguration().get(section));
   const branches = new BranchTracker();
   const sound = new ReminderSound({
     wavPath: vscode.Uri.joinPath(context.extensionUri, 'media', 'reminder.wav').fsPath,
@@ -41,7 +45,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void quickNote.open(id);
       },
       focusNotes: () => {
-        void vscode.commands.executeCommand('mindpin.notes.focus');
+        void vscode.commands.executeCommand('pingnotes.notes.focus');
       },
     },
     {
@@ -76,13 +80,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       reminders.branchChanged(scope);
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('mindpin')) {
+      if (event.affectsConfiguration('pingnotes')) {
         statusBar.refresh();
         sidebar.refresh();
         reminders.refresh();
       }
     }),
-    vscode.window.registerWebviewViewProvider('mindpin.notes', sidebar, {
+    vscode.window.registerWebviewViewProvider('pingnotes.notes', sidebar, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     quickNote.register(),
@@ -95,7 +99,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ...registerCommands({
       openQuickNote: (noteId) => quickNote.open(noteId),
       focusNotes: () => {
-        void vscode.commands.executeCommand('mindpin.notes.focus');
+        void vscode.commands.executeCommand('pingnotes.notes.focus');
       },
     }),
   );

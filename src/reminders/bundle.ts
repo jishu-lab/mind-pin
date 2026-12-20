@@ -107,9 +107,9 @@ function actionsFor(single: boolean, anyReminder: boolean): ToastAction[] {
 function toastTitle(notes: readonly Note[], _trigger: ToastTrigger, single: boolean): string {
   if (single && notes[0]) {
     const badge = priorityBadge(notes[0].priority);
-    return badge ? `MindPin · ${badge}` : 'MindPin';
+    return badge ? `PingNotes · ${badge}` : 'PingNotes';
   }
-  return 'MindPin';
+  return 'PingNotes';
 }
 
 function formatLine(note: Note, multi: boolean): string {
