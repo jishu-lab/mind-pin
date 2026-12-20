@@ -197,6 +197,57 @@ test('webview messages with unexpected shapes are ignored', () => {
   assert.deepEqual(parseSidebarMessage({ type: 'tag', tag: 'Mind pin' }), { type: 'tag', tag: 'Mind pin' });
 });
 
+test('sidebar sort reorders notes within each scope group', () => {
+  const notes = [
+    sampleNote({
+      id: 'older-high',
+      text: 'Older high note',
+      scope: 'feat/mindpin-v1',
+      priority: 'high',
+      createdAt: '2026-12-20T08:00:00.000Z',
+    }),
+    sampleNote({
+      id: 'newer-low',
+      text: 'Newer low note',
+      scope: 'feat/mindpin-v1',
+      priority: 'low',
+      createdAt: '2026-12-20T09:00:00.000Z',
+    }),
+    sampleNote({
+      id: 'older-loose',
+      text: 'Older unclassified note',
+      scope: UNCLASSIFIED,
+      priority: 'medium',
+      createdAt: '2026-12-20T07:00:00.000Z',
+    }),
+    sampleNote({
+      id: 'newer-loose',
+      text: 'Newer unclassified note',
+      scope: UNCLASSIFIED,
+      priority: 'none',
+      createdAt: '2026-12-20T09:30:00.000Z',
+    }),
+  ];
+  const now = new Date('2026-12-20T10:00:00.000Z');
+  let ui = defaultSidebarUi();
+  const model = () => sidebarModelFor(notes, ui, 'feat/mindpin-v1', now);
+
+  assert.equal(model().pinned?.scope, 'feat/mindpin-v1');
+  assert.deepEqual(model().pinned?.notes.map((note) => note.title), ['Older high note', 'Newer low note']);
+  assert.deepEqual(model().unclassified?.notes.map((note) => note.title), ['Older unclassified note', 'Newer unclassified note']);
+
+  ui = applySidebarMessage(ui, { type: 'sort', sort: 'recency' });
+  assert.equal(ui.sort, 'recency');
+  assert.equal(model().sort, 'recency');
+  assert.equal(model().pinned?.scope, 'feat/mindpin-v1');
+  assert.deepEqual(model().pinned?.notes.map((note) => note.title), ['Newer low note', 'Older high note']);
+  assert.deepEqual(model().unclassified?.notes.map((note) => note.title), ['Newer unclassified note', 'Older unclassified note']);
+
+  ui = applySidebarMessage(ui, { type: 'sort', sort: 'priority' });
+  assert.deepEqual(model().pinned?.notes.map((note) => note.title), ['Older high note', 'Newer low note']);
+  assert.deepEqual(model().unclassified?.notes.map((note) => note.title), ['Older unclassified note', 'Newer unclassified note']);
+});
+
 test('sidebar filter interactions hide notes outside the chosen scope or tag', () => {
   const notes = [
     sampleNote({ id: 'branch', text: 'This is a test note', tag: 'Mind pin', scope: 'feat/mindpin-v1', priority: 'low' }),

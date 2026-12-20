@@ -1,7 +1,6 @@
 import { MAX_TOAST_LINES, NOTE_LINE_LIMIT, PRIORITY_RANK } from '../constants';
 import type { Note, Priority } from '../types';
-import { firstLine, priorityLabel, scopeLabel } from '../util/text';
-import { reminderShort } from './interval';
+import { firstLine, scopeLabel } from '../util/text';
 
 export type ToastTrigger = 'schedule' | 'workspace' | 'branch';
 
@@ -72,6 +71,19 @@ export function toastMessage(model: ToastModel): string {
   return detail ? `${model.title} — ${detail.replace(/\n/g, ' · ')}` : model.title;
 }
 
+export function priorityBadge(priority: Priority): string | undefined {
+  if (priority === 'high') {
+    return '🔴 High';
+  }
+  if (priority === 'medium') {
+    return '🟠 Med';
+  }
+  if (priority === 'low') {
+    return '🔵 Low';
+  }
+  return undefined;
+}
+
 export function actionFromLabel(label: string | undefined): ToastAction | undefined {
   if (!label) {
     return undefined;
@@ -90,30 +102,24 @@ function actionsFor(single: boolean, anyReminder: boolean): ToastAction[] {
   return actions;
 }
 
-function toastTitle(notes: readonly Note[], trigger: ToastTrigger, single: boolean): string {
-  if (single || trigger !== 'schedule') {
-    return 'Project Notes · Reminder';
+function toastTitle(notes: readonly Note[], _trigger: ToastTrigger, single: boolean): string {
+  if (single && notes[0]) {
+    const badge = priorityBadge(notes[0].priority);
+    return badge ? `MindPin · ${badge}` : 'MindPin';
   }
-  const shorts = new Set(notes.map((note) => reminderShort(note.reminder)).filter((value): value is string => Boolean(value)));
-  if (shorts.size === 1) {
-    return `Project Notes · ${[...shorts][0]} Reminder`;
-  }
-  return 'Project Notes · Reminder';
+  return 'MindPin';
 }
 
 function formatLine(note: Note, multi: boolean): string {
   const text = firstLine(note.text, NOTE_LINE_LIMIT);
   const scope = scopeLabel(note.scope);
-  const priority = note.priority === 'none' ? '' : `${priorityWord(note.priority)} · `;
+  const badge = priorityBadge(note.priority);
   if (!multi) {
     const tag = note.tag ? ` · ${note.tag}` : '';
-    return `${priority}${text} — ${scope}${tag}`;
+    return `${text} — ${scope}${tag}`;
   }
+  const priority = badge ? `${badge} · ` : '';
   return `• ${priority}${text} (${scope})`;
-}
-
-function priorityWord(priority: Priority): string {
-  return priorityLabel(priority);
 }
 
 function overflowLine(hidden: number): string {

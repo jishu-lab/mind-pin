@@ -145,8 +145,8 @@ When several notes come due together, MindPin shows one toast per note. VS Code 
 
 Each toast uses the single-note layout:
 
-- Title: **Project Notes · Reminder**.
-- One line: priority when it is not None, then the note text, scope, and tag (for example `Low · Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
+- Title: **MindPin**, or **MindPin · 🔴 High**, **MindPin · 🟠 Med**, **MindPin · 🔵 Low** when a priority is set.
+- Preview after an em dash: the note text, scope, and tag (for example `MindPin · 🔵 Low — Check Stripe webhook retry timeout on 504s — feat/auth-flow · API`).
 - Buttons: **Mark Done**, **Snooze 30m**, **Open**, **Close**.
 
 **Open** opens that note in Quick Note. **Snooze 30m** moves that note's next reminder out by 30 minutes. **Mark Done** completes that note. **Close**, and dismissing the toast with ×, leave the reminder schedule unchanged so the note fires again after its own interval. The same note does not open a second toast while its current toast is still on screen.
