@@ -1,6 +1,8 @@
-import { DEFAULT_CUSTOM_MINUTES, INTERVALS } from './constants';
+import { DEFAULT_CUSTOM_MINUTES, isIntervalId } from './constants';
 import { customMinutesOrDefault } from './reminders/interval';
 import type { IntervalId } from './types';
+
+export { isIntervalId };
 
 export interface PingNotesConfig {
   remindersEnabled: boolean;
@@ -23,12 +25,6 @@ export const DEFAULT_CONFIG: PingNotesConfig = {
   reminderSound: true,
   highPriorityAccent: true,
 };
-
-const INTERVAL_IDS = new Set<string>(INTERVALS.map((item) => item.id));
-
-export function isIntervalId(value: unknown): value is IntervalId {
-  return typeof value === 'string' && INTERVAL_IDS.has(value);
-}
 
 export function readConfig(get: (section: string) => unknown): PingNotesConfig {
   const reminders = objectSection(get('pingnotes.reminders'));

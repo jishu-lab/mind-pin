@@ -1,4 +1,4 @@
-import { PRIORITIES, PRIORITY_LABEL, UNCLASSIFIED } from '../constants';
+import { PRIORITIES, PRIORITY_COMPACT, PRIORITY_LABEL, UNCLASSIFIED } from '../constants';
 import type { Priority } from '../types';
 
 export function normalizeText(text: string): string | null {
@@ -37,13 +37,7 @@ export function scopeLabel(scope: string): string {
 }
 
 export function priorityLabel(priority: Priority, compact = false): string {
-  if (!compact) {
-    return PRIORITY_LABEL[priority];
-  }
-  if (priority === 'medium') {
-    return 'Med';
-  }
-  return PRIORITY_LABEL[priority];
+  return compact ? PRIORITY_COMPACT[priority] : PRIORITY_LABEL[priority];
 }
 
 export function firstLine(text: string, max = 140): string {

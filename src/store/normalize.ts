@@ -1,11 +1,34 @@
-import { DOCUMENT_VERSION } from '../constants';
+import { DOCUMENT_VERSION, isIntervalId } from '../constants';
 import type { IntervalId, Note, NoteDocument, NoteDraft, NoteReminder, Priority } from '../types';
 import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
-import { isIntervalId } from '../config';
 import { normalizeCustomMinutes, normalizeRemindDate, normalizeRemindTime } from '../reminders/interval';
 
 export function emptyDocument(): NoteDocument {
   return { version: DOCUMENT_VERSION, notes: [] };
+}
+
+export interface DocumentMigrationResult {
+  document: NoteDocument;
+  warning?: string;
+}
+
+/**
+ * Dispatch schema migrations before normalizing fields.
+ * Unknown future versions are preserved safely via best-effort normalization with a warning.
+ */
+export function migrateDocument(raw: unknown): DocumentMigrationResult {
+  if (!raw || typeof raw !== 'object') {
+    return { document: emptyDocument() };
+  }
+  const source = raw as { version?: unknown };
+  const version = source.version;
+  if (typeof version === 'number' && version > DOCUMENT_VERSION) {
+    return {
+      document: normalizeDocument(raw),
+      warning: `PingNotes opened notes.json saved by a newer schema version (${version}). Some fields may not be supported.`,
+    };
+  }
+  return { document: normalizeDocument(raw) };
 }
 
 export function normalizeDocument(raw: unknown): NoteDocument {

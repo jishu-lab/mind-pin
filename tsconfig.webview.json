@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": [
+    "src/vscode-webview.d.ts",
+    "src/views/dom.ts",
+    "src/views/vscode-api.ts",
+    "src/views/quick-note/client.ts",
+    "src/views/sidebar/client.ts"
+  ]
+}

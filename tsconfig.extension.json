@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node", "vscode"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "exclude": [
+    "src/vscode-webview.d.ts",
+    "src/views/dom.ts",
+    "src/views/vscode-api.ts",
+    "src/views/quick-note/client.ts",
+    "src/views/sidebar/client.ts"
+  ]
+}

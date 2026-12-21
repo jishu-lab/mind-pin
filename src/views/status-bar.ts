@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { PingNotesConfig } from '../config';
+import { COMMANDS, VIEWS } from '../constants';
 import type { NoteStore } from '../store/note-store';
 import type { Note } from '../types';
 import { dueStatusBarPresentation, statusBarPresentation } from './status-text';
@@ -15,9 +16,9 @@ export class StatusBarController implements vscode.Disposable {
     private readonly dueNotes: () => readonly Note[] = () => [],
   ) {
     // The Git branch item uses priority 100, which places this pill immediately to its right.
-    this.item = vscode.window.createStatusBarItem('pingnotes.notes', vscode.StatusBarAlignment.Left, 99);
+    this.item = vscode.window.createStatusBarItem(VIEWS.statusBarItem, vscode.StatusBarAlignment.Left, 99);
     this.item.name = 'PingNotes';
-    this.item.command = 'pingnotes.openQuickNote';
+    this.item.command = COMMANDS.openQuickNote;
     this.item.show();
     this.disposables.push(this.item);
     this.render();
@@ -73,7 +74,7 @@ export class StatusBarController implements vscode.Disposable {
     this.item.text = presentation.text;
     this.item.tooltip = presentation.tooltip;
     this.item.accessibilityInformation = { label: presentation.ariaLabel, role: 'button' };
-    this.item.command = 'pingnotes.openQuickNote';
+    this.item.command = COMMANDS.openQuickNote;
     if (presentation.warning) {
       this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
       this.item.color = new vscode.ThemeColor('statusBarItem.warningForeground');

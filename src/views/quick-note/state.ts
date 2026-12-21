@@ -1,4 +1,4 @@
-import { UNCLASSIFIED } from '../../constants';
+import { INTERVALS, UNCLASSIFIED, type IntervalSpec } from '../../constants';
 import type { IntervalId, Note, NoteDraft } from '../../types';
 import {
   customMinutesOf,
@@ -68,13 +68,14 @@ export function buildQuickNoteState(input: {
   return {
     revision: input.revision,
     editing: input.note !== null,
+    editingId: input.note?.id ?? null,
     completed: input.note !== null && input.note.completedAt !== null,
     text: source.text,
     scope: source.scope,
     priority: source.priority,
     tag: source.tag,
     remind: source.remind,
-    interval: source.interval,
+    interval: resolveVisibleInterval(source.interval, source.remind, input.defaultInterval),
     customMinutes: source.customMinutes,
     remindDate: source.remindDate,
     remindTime: source.remindTime,
@@ -84,6 +85,21 @@ export function buildQuickNoteState(input: {
     returnFile: input.returnFile,
     saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
   };
+}
+
+export function intervalOptionsForRemind(remind: boolean): readonly IntervalSpec[] {
+  return remind ? INTERVALS : INTERVALS.filter((item) => item.id !== 'date');
+}
+
+export function resolveVisibleInterval(
+  interval: IntervalId,
+  remind: boolean,
+  fallback: IntervalId = '30min',
+): IntervalId {
+  if (remind || interval !== 'date') {
+    return interval;
+  }
+  return fallback !== 'date' ? fallback : '30min';
 }
 
 export function quickNoteCompletionControl(

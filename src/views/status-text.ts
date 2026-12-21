@@ -1,3 +1,4 @@
+import { COMMANDS } from '../constants';
 import type { Note, Priority } from '../types';
 import { firstLine } from '../util/text';
 
@@ -15,7 +16,7 @@ export interface DueStatusPresentation {
   tooltip: string;
   ariaLabel: string;
   background: StatusBarBackground;
-  command: 'pingnotes.focusNotes';
+  command: typeof COMMANDS.focusNotes;
 }
 
 export function statusBarPresentation(openCount: number, highCount: number, accent: boolean): StatusPresentation {
@@ -53,6 +54,6 @@ export function dueStatusBarPresentation(notes: readonly Pick<Note, 'text' | 'pr
     tooltip: `PingNotes due reminders:\n${listed}\nClick to open Project Notes.`,
     ariaLabel: count === 1 ? 'PingNotes, 1 due reminder' : `PingNotes, ${count} due reminders`,
     background,
-    command: 'pingnotes.focusNotes',
+    command: COMMANDS.focusNotes,
   };
 }

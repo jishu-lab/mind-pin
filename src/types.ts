@@ -6,11 +6,19 @@ export type ScopeFilter = 'all' | 'branch' | 'unclassified';
 
 export type SortMode = 'priority' | 'recency';
 
-export interface NoteReminder {
-  kind: 'every' | 'once';
-  everyMinutes?: number;
+export interface RepeatingNoteReminder {
+  kind: 'every';
+  everyMinutes: number;
   nextAt: string;
 }
+
+export interface OneTimeNoteReminder {
+  kind: 'once';
+  everyMinutes?: undefined;
+  nextAt: string;
+}
+
+export type NoteReminder = RepeatingNoteReminder | OneTimeNoteReminder;
 
 export interface Note {
   id: string;

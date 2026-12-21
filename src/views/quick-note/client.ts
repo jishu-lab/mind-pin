@@ -1,26 +1,18 @@
-import { INTERVALS, PRIORITIES, PRIORITY_LABEL, UNCLASSIFIED } from '../../constants';
+import { PRIORITIES, PRIORITY_LABEL, UNCLASSIFIED } from '../../constants';
 import type { IntervalId, Priority } from '../../types';
+import { validateNoteInput } from '../../util/validation';
 import { ICON, svgIcon } from '../dom';
-import type { DraftPayload, QuickNoteState, QuickNoteToHost } from '../messages';
+import {
+  parseHostToQuickNote,
+  type DraftPayload,
+  type QuickNotePersistedState,
+  type QuickNoteState,
+  type QuickNoteToHost,
+} from '../messages';
+import { vscodeApi } from '../vscode-api';
+import { intervalOptionsForRemind, resolveVisibleInterval } from './state';
 
 const ADD_TAG = '__add__';
-
-function vscodeApi() {
-  if (typeof acquireVsCodeApi === 'function') {
-    return acquireVsCodeApi();
-  }
-  return {
-    postMessage(_message: unknown) {
-      return undefined;
-    },
-    getState() {
-      return undefined;
-    },
-    setState(_state: unknown) {
-      return undefined;
-    },
-  };
-}
 
 function boot(): void {
   const vscode = vscodeApi();
@@ -46,6 +38,7 @@ function boot(): void {
   const reopenButton = required<HTMLButtonElement>('reopen');
 
   let state = readState();
+  let lastNonDateInterval: IntervalId = '30min';
   let addingTag = false;
   let draftTimer = 0;
 
@@ -111,6 +104,7 @@ function boot(): void {
 
   const apply = (next: QuickNoteState) => {
     state = next;
+    vscode.setState({ editingId: next.editingId } satisfies QuickNotePersistedState);
     addingTag = false;
     tagInput.hidden = true;
     tagWrap.hidden = false;
@@ -123,11 +117,8 @@ function boot(): void {
     );
     fillTags(next, next.tag ?? '');
     remind.checked = next.remind;
-    fillSelect(
-      interval,
-      INTERVALS.map((item) => ({ value: item.id, label: item.label })),
-      next.interval,
-    );
+    lastNonDateInterval = next.interval !== 'date' ? next.interval : '30min';
+    syncIntervalOptions(next.interval);
     customMinutes.value = String(next.customMinutes);
     remindDate.min = next.todayDate;
     remindDate.value = next.remindDate;
@@ -145,51 +136,29 @@ function boot(): void {
     text.focus();
   };
 
-  const save = () => {
+  const submit = (type: 'save' | 'markDone' | 'reopen') => {
     const draft = payload();
-    if (!draft.text.trim()) {
-      showValidation('Write a few words before saving.');
-      text.focus();
-      return;
-    }
-    if (draft.remind && draft.interval === 'custom' && !validCustomMinutes(draft.customMinutes)) {
-      showValidation('Enter a whole number of minutes from 1 to 10080.');
-      customMinutes.focus();
-      return;
-    }
-    if (draft.remind && draft.interval === 'date' && !validPickedDateTime(draft, state)) {
-      showValidation(dateValidationMessage(draft));
-      remindDate.focus();
+    const unchangedDateTime =
+      state.editing && draft.remindDate === state.remindDate && draft.remindTime === state.remindTime;
+    const error = validateNoteInput(draft, { allowUnchangedDateTime: unchangedDateTime });
+    if (error) {
+      showValidation(error);
+      if (!draft.text.trim()) {
+        text.focus();
+      } else if (draft.remind && draft.interval === 'custom') {
+        customMinutes.focus();
+      } else if (draft.remind && draft.interval === 'date') {
+        remindDate.focus();
+      }
       return;
     }
     window.clearTimeout(draftTimer);
-    post({ type: 'save', draft });
+    post({ type, draft });
   };
 
   const cancel = () => {
     window.clearTimeout(draftTimer);
     post({ type: 'cancel', draft: payload() });
-  };
-
-  const finishExisting = (type: 'markDone' | 'reopen') => {
-    const draft = payload();
-    if (!draft.text.trim()) {
-      showValidation('Write a few words before saving.');
-      text.focus();
-      return;
-    }
-    if (draft.remind && draft.interval === 'custom' && !validCustomMinutes(draft.customMinutes)) {
-      showValidation('Enter a whole number of minutes from 1 to 10080.');
-      customMinutes.focus();
-      return;
-    }
-    if (draft.remind && draft.interval === 'date' && !validPickedDateTime(draft, state)) {
-      showValidation(dateValidationMessage(draft));
-      remindDate.focus();
-      return;
-    }
-    window.clearTimeout(draftTimer);
-    post({ type, draft });
   };
 
   text.addEventListener('input', () => {
@@ -223,27 +192,32 @@ function boot(): void {
     }
   });
   remind.addEventListener('change', () => {
+    syncIntervalOptions(interval.value as IntervalId);
+    syncCustom();
     syncDate();
     scheduleDraft();
   });
   interval.addEventListener('change', () => {
+    if (interval.value !== 'date') {
+      lastNonDateInterval = interval.value as IntervalId;
+    }
     syncCustom();
     syncDate();
     scheduleDraft();
     if (interval.value === 'custom') {
       customMinutes.focus();
     }
-    if (interval.value === 'date') {
+    if (remind.checked && interval.value === 'date') {
       remindDate.focus();
     }
   });
   customMinutes.addEventListener('input', scheduleDraft);
   remindDate.addEventListener('change', scheduleDraft);
   remindTime.addEventListener('change', scheduleDraft);
-  required<HTMLButtonElement>('save').addEventListener('click', save);
+  required<HTMLButtonElement>('save').addEventListener('click', () => submit('save'));
   required<HTMLButtonElement>('cancel').addEventListener('click', cancel);
-  markDoneButton.addEventListener('click', () => finishExisting('markDone'));
-  reopenButton.addEventListener('click', () => finishExisting('reopen'));
+  markDoneButton.addEventListener('click', () => submit('markDone'));
+  reopenButton.addEventListener('click', () => submit('reopen'));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -252,20 +226,32 @@ function boot(): void {
     }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      save();
+      submit('save');
     }
   });
   window.addEventListener('message', (event: MessageEvent) => {
-    const message = event.data as { type?: string; state?: QuickNoteState; message?: string };
-    if (message?.type === 'invalid' && typeof message.message === 'string') {
+    const message = parseHostToQuickNote(event.data);
+    if (!message) {
+      return;
+    }
+    if (message.type === 'invalid') {
       showValidation(message.message);
       text.focus();
       return;
     }
-    if (message?.type === 'state' && message.state && message.state.revision !== state.revision) {
+    if (message.state.revision !== state.revision) {
       apply(message.state);
     }
   });
+
+  function syncIntervalOptions(selected: IntervalId): void {
+    const resolved = resolveVisibleInterval(selected, remind.checked, lastNonDateInterval);
+    fillSelect(
+      interval,
+      intervalOptionsForRemind(remind.checked).map((item) => ({ value: item.id, label: item.label })),
+      resolved,
+    );
+  }
 
   function syncCustom(): void {
     customWrap.hidden = interval.value !== 'custom';
@@ -327,50 +313,6 @@ function readMinutes(value: string): number | null {
   }
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
-}
-
-function validCustomMinutes(value: number | null): boolean {
-  return value !== null && Number.isInteger(value) && value >= 1 && value <= 10080;
-}
-
-function validPickedDateTime(draft: DraftPayload, state: QuickNoteState): boolean {
-  if (!draft.remindDate || !draft.remindTime) {
-    return false;
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.remindDate) || !/^\d{2}:\d{2}$/.test(draft.remindTime)) {
-    return false;
-  }
-  const picked = localDateTime(draft.remindDate, draft.remindTime);
-  if (!picked) {
-    return false;
-  }
-  if (picked.getTime() > Date.now()) {
-    return true;
-  }
-  return state.editing && draft.remindDate === state.remindDate && draft.remindTime === state.remindTime;
-}
-
-function dateValidationMessage(draft: DraftPayload): string {
-  if (!draft.remindDate || !draft.remindTime) {
-    return 'Pick a date and time for the reminder.';
-  }
-  return 'Pick a future date and time.';
-}
-
-function localDateTime(dateValue: string, timeValue: string): Date | null {
-  const [year, month, day] = dateValue.split('-').map((part) => Number(part));
-  const [hours, minutes] = timeValue.split(':').map((part) => Number(part));
-  const next = new Date(year, month - 1, day, hours, minutes, 0, 0);
-  if (
-    next.getFullYear() !== year ||
-    next.getMonth() !== month - 1 ||
-    next.getDate() !== day ||
-    next.getHours() !== hours ||
-    next.getMinutes() !== minutes
-  ) {
-    return null;
-  }
-  return next;
 }
 
 const scopeIcon = document.getElementById('scope-icon');

@@ -138,8 +138,7 @@ export function intervalIdOf(reminder: NoteReminder | null | undefined, now = ne
   if (reminder.kind === 'once') {
     return isTomorrowMorning(reminder.nextAt, now) ? 'tomorrow' : 'date';
   }
-  const minutes = reminder.everyMinutes ?? 30;
-  const preset = INTERVALS.find((item) => item.kind === 'every' && item.minutes === minutes);
+  const preset = INTERVALS.find((item) => item.kind === 'every' && item.minutes === reminder.everyMinutes);
   return preset?.id ?? 'custom';
 }
 
@@ -159,7 +158,7 @@ export function reminderLabel(reminder: NoteReminder | null | undefined, now = n
   }
   const id = intervalIdOf(reminder, now);
   if (id === 'custom') {
-    return minuteLabel(reminder.everyMinutes ?? DEFAULT_CUSTOM_MINUTES);
+    return minuteLabel(reminder.everyMinutes);
   }
   return intervalSpec(id).label;
 }
@@ -173,7 +172,7 @@ export function reminderShort(reminder: NoteReminder | null | undefined, now = n
   }
   const id = intervalIdOf(reminder, now);
   if (id === 'custom') {
-    return `${reminder.everyMinutes ?? DEFAULT_CUSTOM_MINUTES}m`;
+    return `${reminder.everyMinutes}m`;
   }
   return intervalSpec(id).short;
 }
@@ -211,15 +210,15 @@ export function buildReminder(
   customMinutes?: number | null,
   picked?: PickedDateTime,
 ): NoteReminder {
-  const reminder: NoteReminder = {
-    kind: interval === 'tomorrow' || interval === 'date' ? 'once' : 'every',
-    nextAt: computeNextAt(interval, from, customMinutes, picked).toISOString(),
-  };
-  const minutes = minutesForInterval(interval, customMinutes);
-  if (minutes) {
-    reminder.everyMinutes = minutes;
+  const nextAt = computeNextAt(interval, from, customMinutes, picked).toISOString();
+  if (interval === 'tomorrow' || interval === 'date') {
+    return { kind: 'once', nextAt };
   }
-  return reminder;
+  const minutes = minutesForInterval(interval, customMinutes);
+  if (!minutes) {
+    throw new Error('Choose a reminder interval in whole minutes.');
+  }
+  return { kind: 'every', everyMinutes: minutes, nextAt };
 }
 
 export function reminderMatches(

@@ -1,5 +1,6 @@
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { nodeCode } from '../util/errors';
 
 export function notesFilePath(storagePath: string | undefined, globalStoragePath: string): string {
   return path.join(storagePath ?? globalStoragePath, 'pingnotes', 'notes.json');
@@ -32,12 +33,4 @@ async function fileExists(filePath: string): Promise<boolean> {
     }
     throw error;
   }
-}
-
-function nodeCode(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
 }

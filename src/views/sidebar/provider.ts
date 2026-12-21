@@ -1,15 +1,16 @@
 import * as vscode from 'vscode';
+import { STORAGE_KEYS } from '../../constants';
 import type { NoteStore } from '../../store/note-store';
+import { NoteNotFoundError } from '../../util/errors';
+import { noopLogger, runSafely, type Logger } from '../../util/logger';
 import { createNonce } from '../../util/nonce';
-import { parseSidebarMessage, type SidebarViewState } from '../messages';
+import { parseSidebarMessage, type HostToSidebar, type SidebarViewState } from '../messages';
 import { renderSidebarHtml } from './document';
 import { applySidebarMessage, normalizeSidebarUi, sidebarModelFor, type SidebarUiState } from './session';
 
-const UI_KEY = 'pingnotes.sidebar';
-
 export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private view: vscode.WebviewView | undefined;
-  private messages: vscode.Disposable | undefined;
+  private viewSubscriptions: vscode.Disposable[] = [];
   private uiState: SidebarUiState | undefined;
 
   constructor(
@@ -18,29 +19,46 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
     private readonly currentBranch: () => string,
     private readonly openQuickNote: (noteId?: string) => void,
     private readonly flash: (message: string) => void,
+    private readonly logger: Logger = noopLogger,
   ) {}
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
+    this.disposeViewSubscriptions();
     this.view = webviewView;
     webviewView.webview.options = {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
     };
     webviewView.webview.html = this.html(webviewView.webview);
-    this.messages?.dispose();
-    this.messages = webviewView.webview.onDidReceiveMessage((message) => {
-      void this.onMessage(message);
-    });
+    this.viewSubscriptions = [
+      webviewView.webview.onDidReceiveMessage((message) => {
+        runSafely(this.logger, 'NotesSidebarProvider.onMessage', () => this.onMessage(message));
+      }),
+      webviewView.onDidDispose(() => {
+        this.disposeViewSubscriptions();
+        this.view = undefined;
+      }),
+    ];
     this.refresh();
   }
 
   refresh(): void {
+    if (!this.view) {
+      return;
+    }
     this.updateBadge();
-    void this.view?.webview.postMessage({ type: 'state', state: this.viewState() });
+    const message: HostToSidebar = { type: 'state', state: this.viewState() };
+    void this.view.webview.postMessage(message);
   }
 
   dispose(): void {
-    this.messages?.dispose();
+    this.disposeViewSubscriptions();
+    this.view = undefined;
+  }
+
+  private disposeViewSubscriptions(): void {
+    this.viewSubscriptions.forEach((item) => item.dispose());
+    this.viewSubscriptions = [];
   }
 
   private html(webview: vscode.Webview): string {
@@ -82,31 +100,39 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
       await this.updateUi(applySidebarMessage(this.ui(), parsed));
       return;
     }
-    if (parsed.type === 'done') {
-      await this.store.complete(parsed.id);
-      this.flash('Note completed');
-      return;
-    }
-    if (parsed.type === 'delete') {
-      const removed = await this.store.remove(parsed.id);
-      const choice = await vscode.window.showInformationMessage('Note deleted', 'Undo');
-      if (choice === 'Undo') {
-        await this.store.restore(removed);
+    try {
+      if (parsed.type === 'done') {
+        await this.store.complete(parsed.id);
+        this.flash('Note completed');
+        return;
       }
-      return;
+      if (parsed.type === 'delete') {
+        const removed = await this.store.remove(parsed.id);
+        const choice = await vscode.window.showInformationMessage('Note deleted', 'Undo');
+        if (choice === 'Undo') {
+          await this.store.restore(removed);
+        }
+        return;
+      }
+      if (parsed.type === 'snooze') {
+        await this.store.snooze([parsed.id], parsed.minutes);
+        this.flash(parsed.minutes === 30 ? 'Snoozed for 30 minutes' : 'Snoozed for 1 hour');
+        return;
+      }
+      if (parsed.type === 'move') {
+        await this.store.move(parsed.id, parsed.scope);
+        this.flash(parsed.scope === 'unclassified' ? 'Moved to Unclassified' : `Moved to ${parsed.scope}`);
+        return;
+      }
+      await this.store.setPriority(parsed.id, parsed.priority);
+      this.flash('Priority updated');
+    } catch (error) {
+      if (error instanceof NoteNotFoundError) {
+        this.refresh();
+        return;
+      }
+      throw error;
     }
-    if (parsed.type === 'snooze') {
-      await this.store.snooze([parsed.id], parsed.minutes);
-      this.flash(parsed.minutes === 30 ? 'Snoozed for 30 minutes' : 'Snoozed for 1 hour');
-      return;
-    }
-    if (parsed.type === 'move') {
-      await this.store.move(parsed.id, parsed.scope);
-      this.flash(parsed.scope === 'unclassified' ? 'Moved to Unclassified' : `Moved to ${parsed.scope}`);
-      return;
-    }
-    await this.store.setPriority(parsed.id, parsed.priority);
-    this.flash('Priority updated');
   }
 
   private updateBadge(): void {
@@ -119,7 +145,9 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
 
   private ui(): SidebarUiState {
     if (!this.uiState) {
-      this.uiState = normalizeSidebarUi(this.context.workspaceState.get<Partial<SidebarUiState>>(UI_KEY));
+      this.uiState = normalizeSidebarUi(
+        this.context.workspaceState.get<Partial<SidebarUiState>>(STORAGE_KEYS.sidebarUi),
+      );
     }
     return this.uiState;
   }
@@ -127,6 +155,6 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
   private async updateUi(next: SidebarUiState): Promise<void> {
     this.uiState = next;
     this.refresh();
-    await this.context.workspaceState.update(UI_KEY, next);
+    await this.context.workspaceState.update(STORAGE_KEYS.sidebarUi, next);
   }
 }

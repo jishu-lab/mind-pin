@@ -1,9 +1,16 @@
 import { BRANCH_TOAST_COOLDOWN_MS, UNCLASSIFIED } from '../constants';
 import type { PingNotesConfig } from '../config';
 import type { Note } from '../types';
+import { NoteNotFoundError } from '../util/errors';
 import { classifyBranchChange, shouldToastBranch } from '../git/branch';
 import { bundleNotes, type ToastAction, type ToastModel, type ToastTrigger } from './bundle';
 import { dueNotes, openNotesForScope } from './schedule';
+
+export type ToastGroupingPolicy = 'per-note' | 'bundled';
+
+export interface ReminderControllerOptions {
+  toastGrouping?: ToastGroupingPolicy;
+}
 
 export interface ReminderHost {
   now(): Date;
@@ -19,8 +26,9 @@ export interface ReminderHost {
 
 /**
  * Decides when a toast is allowed on screen.
- * Each note gets its own toast. A note that already has an open toast is not
- * shown again until that toast closes. Different notes appear concurrently.
+ * Depending on `toastGrouping`, notes are presented either individually (`per-note`)
+ * or grouped into a single bundled toast (`bundled`). A note that already has an open
+ * toast is not shown again until that toast closes.
  * Scheduled reminders advance as soon as the toast is shown so a later tick
  * cannot stack a second copy of the same note.
  */
@@ -28,14 +36,20 @@ export class ReminderController {
   private readonly activeNotes = new Set<string>();
   private readonly awaitingDue = new Set<string>();
   private readonly listeners = new Set<() => void>();
+  private readonly toastGrouping: ToastGroupingPolicy;
   private branchReady = false;
   private branch = UNCLASSIFIED;
   private readonly lastBranchToast = new Map<string, number>();
   private workspaceShown = false;
+  private disposed = false;
   private readonly startedAt: number;
 
-  constructor(private readonly host: ReminderHost) {
+  constructor(
+    private readonly host: ReminderHost,
+    options: ReminderControllerOptions = {},
+  ) {
     this.startedAt = host.now().getTime();
+    this.toastGrouping = options.toastGrouping ?? 'per-note';
   }
 
   get toastOpen(): boolean {
@@ -52,15 +66,20 @@ export class ReminderController {
     return () => this.listeners.delete(listener);
   }
 
+  dispose(): void {
+    this.disposed = true;
+    this.listeners.clear();
+  }
+
   hasPresentableDueNotes(): boolean {
-    if (!this.host.config().remindersEnabled) {
+    if (this.disposed || !this.host.config().remindersEnabled) {
       return false;
     }
     return dueNotes(this.host.openNotes(), this.host.now()).some((note) => !this.activeNotes.has(note.id));
   }
 
   async onWorkspaceOpen(): Promise<void> {
-    if (this.workspaceShown) {
+    if (this.disposed || this.workspaceShown) {
       return;
     }
     this.workspaceShown = true;
@@ -77,10 +96,13 @@ export class ReminderController {
       await this.tick();
       return;
     }
-    await this.presentEach('workspace', notes);
+    await this.presentNotes('workspace', notes);
   }
 
   onBranchObserved(next: string): Promise<void> {
+    if (this.disposed) {
+      return Promise.resolve();
+    }
     const change = classifyBranchChange(this.branchReady, this.branch, next);
     this.branchReady = change.initialized;
     const previous = this.branch;
@@ -95,6 +117,9 @@ export class ReminderController {
   }
 
   async tick(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
     const config = this.host.config();
     if (!config.remindersEnabled) {
       return;
@@ -103,12 +128,12 @@ export class ReminderController {
     if (due.length === 0) {
       return;
     }
-    await this.presentEach('schedule', due);
+    await this.presentNotes('schedule', due);
   }
 
   private async maybeBranchToast(switched: boolean, branch: string): Promise<void> {
     const config = this.host.config();
-    if (!config.remindersEnabled || !config.onBranchSwitch) {
+    if (this.disposed || !config.remindersEnabled || !config.onBranchSwitch) {
       return;
     }
     const notes = openNotesForScope(this.host.openNotes(), branch);
@@ -124,42 +149,65 @@ export class ReminderController {
       return;
     }
     this.lastBranchToast.set(branch, now);
-    await this.presentEach('branch', notes);
+    await this.presentNotes('branch', notes);
   }
 
-  private async presentEach(trigger: ToastTrigger, notes: readonly Note[]): Promise<void> {
+  private async presentNotes(trigger: ToastTrigger, notes: readonly Note[]): Promise<void> {
     const pending = notes.filter((note) => !this.activeNotes.has(note.id));
-    if (pending.length === 0) {
+    if (pending.length === 0 || this.disposed) {
       return;
     }
-    await Promise.all(pending.map((note) => this.presentOne(trigger, note)));
+    if (this.toastGrouping === 'bundled' && pending.length > 1) {
+      await this.presentGroup(trigger, pending);
+      return;
+    }
+    await Promise.all(pending.map((note) => this.presentGroup(trigger, [note])));
   }
 
-  private async presentOne(trigger: ToastTrigger, note: Note): Promise<void> {
-    if (this.activeNotes.has(note.id)) {
+  private async presentGroup(trigger: ToastTrigger, notes: readonly Note[]): Promise<void> {
+    const claimed = notes.filter((note) => !this.activeNotes.has(note.id));
+    if (claimed.length === 0 || this.disposed) {
       return;
     }
-    this.activeNotes.add(note.id);
+    for (const note of claimed) {
+      this.activeNotes.add(note.id);
+    }
     try {
       const now = this.host.now();
       const config = this.host.config();
-      const model = bundleNotes([note], { trigger, showNoteText: config.showNoteText });
-      if (dueNotes([note], now).length > 0) {
-        this.awaitingDue.add(note.id);
+      const model = bundleNotes(claimed, { trigger, showNoteText: config.showNoteText });
+      const dueIds = dueNotes(claimed, now).map((note) => note.id);
+      if (dueIds.length > 0) {
+        for (const id of dueIds) {
+          this.awaitingDue.add(id);
+        }
         this.emitChange();
-        await this.host.advanceDue([note.id], now);
+        await this.host.advanceDue(dueIds, now);
+      }
+      if (this.disposed) {
+        return;
       }
       const action = await this.host.showToast(model);
+      if (this.disposed) {
+        return;
+      }
       await this.handleAction(action, model, this.host.now());
     } finally {
-      this.activeNotes.delete(note.id);
-      this.awaitingDue.delete(note.id);
-      this.emitChange();
-      await this.tick();
+      for (const note of claimed) {
+        this.activeNotes.delete(note.id);
+        this.awaitingDue.delete(note.id);
+      }
+      if (!this.disposed) {
+        this.emitChange();
+        await this.tick();
+      }
     }
   }
 
   private emitChange(): void {
+    if (this.disposed) {
+      return;
+    }
     for (const listener of this.listeners) {
       listener();
     }
@@ -183,7 +231,13 @@ export class ReminderController {
     if (action === 'markDone') {
       const id = model.noteIds[0];
       if (id) {
-        await this.host.complete(id);
+        try {
+          await this.host.complete(id);
+        } catch (error) {
+          if (!(error instanceof NoteNotFoundError)) {
+            throw error;
+          }
+        }
       }
       return;
     }

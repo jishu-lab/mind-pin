@@ -1,8 +1,8 @@
-import { PRIORITY_RANK, UNCLASSIFIED } from '../constants';
-import type { Note, ScopeFilter, SortMode } from '../types';
-import { firstLine, formatRelativeTime, priorityLabel, scopeLabel } from '../util/text';
-import { reminderLabel } from '../reminders/interval';
-import { isOpen } from '../reminders/schedule';
+import { PRIORITY_RANK, UNCLASSIFIED } from '../../constants';
+import type { Note, ScopeFilter, SortMode } from '../../types';
+import { firstLine, formatRelativeTime, priorityLabel, scopeLabel } from '../../util/text';
+import { reminderLabel } from '../../reminders/interval';
+import { isOpen } from '../../reminders/schedule';
 
 export interface MoveTarget {
   id: string;

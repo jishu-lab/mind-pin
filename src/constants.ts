@@ -4,6 +4,22 @@ export const UNCLASSIFIED = 'unclassified';
 
 export const DOCUMENT_VERSION = 1;
 
+export const COMMANDS = {
+  openQuickNote: 'pingnotes.openQuickNote',
+  focusNotes: 'pingnotes.focusNotes',
+  focusNotesView: 'pingnotes.notes.focus',
+} as const;
+
+export const VIEWS = {
+  sidebarNotes: 'pingnotes.notes',
+  quickNotePanel: 'pingnotes.quickNote',
+  statusBarItem: 'pingnotes.notes',
+} as const;
+
+export const STORAGE_KEYS = {
+  sidebarUi: 'pingnotes.sidebar',
+} as const;
+
 export const PRIORITIES: readonly Priority[] = ['none', 'low', 'medium', 'high'];
 
 export const PRIORITY_RANK: Record<Priority, number> = {
@@ -65,3 +81,9 @@ export const NOTE_LINE_LIMIT = 120;
 export const MAX_TIMER_MS = 2_147_483_647;
 
 export const REMINDER_SAFETY_POLL_MS = 15_000;
+
+const INTERVAL_IDS = new Set<string>(INTERVALS.map((item) => item.id));
+
+export function isIntervalId(value: unknown): value is IntervalId {
+  return typeof value === 'string' && INTERVAL_IDS.has(value);
+}

@@ -3,12 +3,24 @@ import { test } from 'node:test';
 import { UNCLASSIFIED } from '../src/constants';
 import type { Note } from '../src/types';
 import { safeJsonForScript } from '../src/util/json';
-import { parseQuickNoteMessage, parseSidebarMessage } from '../src/views/messages';
+import {
+  parseHostToQuickNote,
+  parseHostToSidebar,
+  parseQuickNoteMessage,
+  parseQuickNotePersistedState,
+  parseSidebarMessage,
+} from '../src/views/messages';
+import { validateNoteInput } from '../src/util/validation';
 import { renderQuickNoteHtml } from '../src/views/quick-note/document';
-import { buildQuickNoteState, quickNoteCompletionControl } from '../src/views/quick-note/state';
+import {
+  buildQuickNoteState,
+  intervalOptionsForRemind,
+  quickNoteCompletionControl,
+  resolveVisibleInterval,
+} from '../src/views/quick-note/state';
 import { renderSidebarHtml } from '../src/views/sidebar/document';
 import { dueReminderBackground, dueStatusBarPresentation, statusBarPresentation } from '../src/views/status-text';
-import { buildSidebar } from '../src/store/grouping';
+import { buildSidebar } from '../src/views/sidebar/grouping';
 import { buildReminder } from '../src/reminders/interval';
 import { applySidebarMessage, defaultSidebarUi, sidebarModelFor, visibleNoteTitles } from '../src/views/sidebar/session';
 
@@ -221,6 +233,53 @@ test('date picker controls stay hidden until Pick a date is selected', () => {
   assert.match(visible, /id="date-interval">/);
   assert.equal(visible.includes('id="date-interval" hidden'), false);
   assert.match(visible, /value="2026-12-24"/);
+});
+
+test('Pick a date option is hidden when Remind me is unchecked', () => {
+  assert.equal(intervalOptionsForRemind(true).some((item) => item.id === 'date'), true);
+  assert.equal(intervalOptionsForRemind(false).some((item) => item.id === 'date'), false);
+
+  assert.equal(resolveVisibleInterval('date', true, '1h'), 'date');
+  assert.equal(resolveVisibleInterval('date', false, '1h'), '1h');
+  assert.equal(resolveVisibleInterval('date', false, 'date'), '30min');
+  assert.equal(resolveVisibleInterval('15min', false, '1h'), '15min');
+
+  const unremindedNote = buildQuickNoteState({
+    revision: 1,
+    note: sampleNote({ reminder: null }),
+    draft: null,
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: 'date',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  assert.equal(unremindedNote.remind, false);
+  assert.equal(unremindedNote.interval, '30min');
+
+  const unremindedDraft = buildQuickNoteState({
+    revision: 2,
+    note: null,
+    draft: {
+      text: 'No reminder needed',
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: false,
+      interval: 'date',
+      remindDate: '2026-12-24',
+      remindTime: '14:30',
+      updatedAt: '2026-12-20T11:00:00.000Z',
+    },
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '1h',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  assert.equal(unremindedDraft.remind, false);
+  assert.equal(unremindedDraft.interval, '1h');
 });
 
 test('sidebar reminder labels format future one-off dates', () => {
@@ -441,6 +500,36 @@ test('webview messages with unexpected shapes are ignored', () => {
   assert.equal(parseSidebarMessage(null), null);
   assert.deepEqual(parseSidebarMessage({ type: 'filter', scope: 'branch' }), { type: 'filter', scope: 'branch' });
   assert.deepEqual(parseSidebarMessage({ type: 'tag', tag: 'Mind pin' }), { type: 'tag', tag: 'Mind pin' });
+  assert.deepEqual(parseHostToQuickNote({ type: 'invalid', message: 'Bad input' }), { type: 'invalid', message: 'Bad input' });
+  assert.equal(parseHostToQuickNote({ type: 'invalid', message: 123 }), null);
+  assert.equal(parseHostToSidebar({ type: 'other' }), null);
+  assert.deepEqual(parseQuickNotePersistedState({ editingId: 'note-1' }), { editingId: 'note-1' });
+  assert.deepEqual(parseQuickNotePersistedState({ editingId: '' }), { editingId: null });
+  assert.equal(
+    validateNoteInput({
+      text: '  ',
+      scope: 'main',
+      priority: 'none',
+      remind: false,
+      interval: '30min',
+    }) !== null,
+    true,
+  );
+  assert.equal(
+    validateNoteInput(
+      {
+        text: 'Past date',
+        scope: 'main',
+        priority: 'none',
+        remind: true,
+        interval: 'date',
+        remindDate: '2026-12-19',
+        remindTime: '09:00',
+      },
+      { now: new Date(2026, 11, 20, 10, 0, 0) },
+    ),
+    'Pick a future date and time.',
+  );
 });
 
 test('sidebar sort reorders notes within each scope group', () => {

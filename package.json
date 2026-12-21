@@ -159,8 +159,8 @@
   "scripts": {
     "build": "node esbuild.js",
     "watch": "node esbuild.js --watch",
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc --noEmit && node esbuild.js",
+    "typecheck": "tsc -p tsconfig.extension.json --noEmit && tsc -p tsconfig.webview.json --noEmit",
+    "compile": "npm run typecheck && node esbuild.js",
     "test": "node --import tsx --test test/**/*.test.ts",
     "lint": "eslint src test",
     "package": "vsce package",

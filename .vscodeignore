@@ -6,6 +6,7 @@ node_modules/**
 **/*.map
 **/*.ts
 tsconfig.json
+tsconfig.*.json
 esbuild.js
 eslint.config.mjs
 .gitignore

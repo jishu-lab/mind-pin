@@ -1,4 +1,4 @@
-import { buildSidebar, type SidebarModel } from '../../store/grouping';
+import { buildSidebar, type SidebarModel } from './grouping';
 import type { Note, ScopeFilter, SortMode } from '../../types';
 import type { SidebarToHost } from '../messages';
 

@@ -1,54 +1,78 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { readConfig, type PingNotesConfig } from './config';
+import { ConfigService } from './config-service';
+import { COMMANDS, VIEWS } from './constants';
 import { registerCommands } from './commands/register';
 import { BranchTracker } from './git/branch-tracker';
 import { ReminderService } from './reminders/service';
 import { ReminderSound } from './reminders/sound';
 import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from './store/paths';
 import { NoteStore } from './store/note-store';
+import { formatError, runSafely, type Logger } from './util/logger';
 import { QuickNotePanel } from './views/quick-note/panel';
 import { NotesSidebarProvider } from './views/sidebar/provider';
 import { StatusBarController } from './views/status-bar';
-import type { Note } from './types';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const output = vscode.window.createOutputChannel('PingNotes');
+  const logger = createOutputLogger(output);
+
   const storagePath = context.storageUri?.fsPath;
   const globalStoragePath = context.globalStorageUri.fsPath;
   const notesPath = notesFilePath(storagePath, globalStoragePath);
-  await migrateLegacyNotesFile(notesPath, legacyNotesFilePath(storagePath, globalStoragePath));
   const store = new NoteStore(notesPath);
-  await store.load();
+  let startupWarning: string | undefined;
 
-  const config = (): PingNotesConfig => readConfig((section) => vscode.workspace.getConfiguration().get(section));
-  const branches = new BranchTracker();
+  try {
+    await migrateLegacyNotesFile(notesPath, legacyNotesFilePath(storagePath, globalStoragePath));
+  } catch (error) {
+    logger.error('Failed to migrate legacy notes file', error);
+  }
+
+  try {
+    await store.load();
+    startupWarning = store.loadWarning;
+  } catch (error) {
+    logger.error('Failed to load notes.json', error);
+    startupWarning = 'PingNotes could not read notes.json. Check the PingNotes output channel for details.';
+  }
+
+  const configService = new ConfigService();
+  const config = () => configService.current();
+  const branches = new BranchTracker(logger);
   const sound = new ReminderSound({
     wavPath: vscode.Uri.joinPath(context.extensionUri, 'media', 'reminder.wav').fsPath,
     enabled: () => config().reminderSound,
   });
-  let dueNotes: () => readonly Note[] = () => [];
-  const statusBar = new StatusBarController(store, config, () => dueNotes());
-  const quickNote = new QuickNotePanel(context, store, () => branches.getScope(), config, (message) => statusBar.flash(message));
+  const flashEmitter = new vscode.EventEmitter<string>();
+  const flash = (message: string) => flashEmitter.fire(message);
+
+  const quickNote = new QuickNotePanel(context, store, () => branches.getScope(), config, flash, logger);
   const sidebar = new NotesSidebarProvider(
     context,
     store,
     () => branches.getScope(),
     (noteId) => {
-      void quickNote.open(noteId);
+      runSafely(logger, 'sidebar.openQuickNote', () => quickNote.open(noteId));
     },
-    (message) => statusBar.flash(message),
+    flash,
+    logger,
   );
   const reminders = new ReminderService(
     store,
     config,
     {
       openNote: (id) => {
-        void quickNote.open(id);
+        runSafely(logger, 'reminders.openNote', () => quickNote.open(id));
       },
       focusNotes: () => {
-        void vscode.commands.executeCommand('pingnotes.notes.focus');
+        runSafely(logger, 'reminders.focusNotes', () =>
+          Promise.resolve(vscode.commands.executeCommand(COMMANDS.focusNotesView)),
+        );
       },
     },
     {
+      logger,
       notify: async (message, actions, options) => {
         const modal = { modal: false as const };
         if (options.severity === 'error') {
@@ -62,8 +86,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       playSound: () => sound.play(),
     },
   );
-  dueNotes = () => reminders.dueAlertNotes();
-  statusBar.refresh();
+  const statusBar = new StatusBarController(store, config, () => reminders.dueAlertNotes());
 
   const stopWatchingStore = store.onDidChange(() => {
     statusBar.refresh();
@@ -72,21 +95,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const stopWatchingReminders = reminders.onDidChange(() => {
     statusBar.refresh();
   });
+  const watcher = watchNotesFile(notesPath, store, logger);
+
   context.subscriptions.push(
+    output,
+    configService,
+    flashEmitter,
+    flashEmitter.event((message) => statusBar.flash(message)),
     { dispose: stopWatchingStore },
     { dispose: stopWatchingReminders },
+    watcher,
     branches.onDidChangeScope((scope) => {
       sidebar.refresh();
       reminders.branchChanged(scope);
     }),
-    vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('pingnotes')) {
-        statusBar.refresh();
-        sidebar.refresh();
-        reminders.refresh();
-      }
+    configService.onDidChange(() => {
+      statusBar.refresh();
+      sidebar.refresh();
+      reminders.refresh();
     }),
-    vscode.window.registerWebviewViewProvider('pingnotes.notes', sidebar, {
+    vscode.window.registerWebviewViewProvider(VIEWS.sidebarNotes, sidebar, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     quickNote.register(),
@@ -96,22 +124,55 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     branches,
     reminders,
     sound,
-    ...registerCommands({
-      openQuickNote: (noteId) => quickNote.open(noteId),
-      focusNotes: () => {
-        void vscode.commands.executeCommand('pingnotes.notes.focus');
+    ...registerCommands(
+      {
+        openQuickNote: (noteId) => quickNote.open(noteId),
+        focusNotes: () => {
+          runSafely(logger, 'commands.focusNotes', () =>
+            Promise.resolve(vscode.commands.executeCommand(COMMANDS.focusNotesView)),
+          );
+        },
       },
-    }),
+      logger,
+    ),
   );
 
   reminders.start();
   await branches.start();
 
-  if (store.loadWarning) {
-    void vscode.window.showWarningMessage(store.loadWarning);
+  if (startupWarning) {
+    void vscode.window.showWarningMessage(startupWarning);
   }
 }
 
 export function deactivate(): void {
   return undefined;
+}
+
+function createOutputLogger(channel: vscode.OutputChannel): Logger {
+  return {
+    info(message) {
+      channel.appendLine(`[INFO] ${message}`);
+    },
+    warn(message) {
+      channel.appendLine(`[WARN] ${message}`);
+    },
+    error(message, error) {
+      const detail = error === undefined ? '' : `: ${formatError(error)}`;
+      channel.appendLine(`[ERROR] ${message}${detail}`);
+    },
+  };
+}
+
+function watchNotesFile(notesPath: string, store: NoteStore, logger: Logger): vscode.Disposable {
+  const pattern = new vscode.RelativePattern(vscode.Uri.file(path.dirname(notesPath)), path.basename(notesPath));
+  const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+  const reload = () => {
+    runSafely(logger, 'notesWatcher.reloadIfChanged', () => store.reloadIfChanged());
+  };
+  return vscode.Disposable.from(
+    watcher,
+    watcher.onDidChange(reload),
+    watcher.onDidCreate(reload),
+  );
 }

@@ -1,24 +1,8 @@
 import type { Priority } from '../../types';
-import type { BranchGroup, NoteListItem, SidebarModel } from '../../store/grouping';
 import { ICON, el, svgIcon } from '../dom';
-import type { SidebarToHost, SidebarViewState } from '../messages';
-
-function vscodeApi() {
-  if (typeof acquireVsCodeApi === 'function') {
-    return acquireVsCodeApi();
-  }
-  return {
-    postMessage(_message: unknown) {
-      return undefined;
-    },
-    getState() {
-      return undefined;
-    },
-    setState(_state: unknown) {
-      return undefined;
-    },
-  };
-}
+import { parseHostToSidebar, type SidebarToHost, type SidebarViewState } from '../messages';
+import { vscodeApi } from '../vscode-api';
+import type { BranchGroup, NoteListItem, SidebarModel } from './grouping';
 
 function boot(): void {
   const vscode = vscodeApi();
@@ -99,8 +83,8 @@ function boot(): void {
     }
   });
   window.addEventListener('message', (event: MessageEvent) => {
-    const message = event.data as { type?: string; state?: SidebarViewState };
-    if (message?.type === 'state' && message.state) {
+    const message = parseHostToSidebar(event.data);
+    if (message) {
       state = message.state;
       render();
     }

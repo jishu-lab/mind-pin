@@ -3,7 +3,10 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { UNCLASSIFIED } from '../src/constants';
-import { buildSidebar } from '../src/store/grouping';
+import { migrateDocument } from '../src/store/normalize';
+import { NoteStore } from '../src/store/note-store';
+import type { NoteDocumentStorage } from '../src/store/storage';
+import { buildSidebar } from '../src/views/sidebar/grouping';
 import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from '../src/store/paths';
 import { input, tempDir, testStore } from './helpers';
 
@@ -351,6 +354,89 @@ test('a corrupt notes file is preserved and does not block a fresh store', async
   } finally {
     await cleanup();
   }
+});
+
+test('failed writes roll back in-memory state and do not emit change events', async () => {
+  let shouldFail = false;
+  let saveCount = 0;
+  let persisted = { version: 1 as const, notes: [] as NoteStore['notes'] extends () => infer R ? R : never };
+  const storage: NoteDocumentStorage = {
+    async load() {
+      return { document: structuredClone(persisted) };
+    },
+    async save(document) {
+      saveCount += 1;
+      if (shouldFail) {
+        throw new Error('disk full');
+      }
+      persisted = structuredClone(document);
+      return {};
+    },
+  };
+  const store = new NoteStore(storage, { newId: sequentialIds() });
+  await store.load();
+  let changes = 0;
+  store.onDidChange(() => {
+    changes += 1;
+  });
+
+  await store.setDraft({
+    text: 'Draft text',
+    scope: 'feat/auth-flow',
+    priority: 'none',
+    remind: false,
+    interval: '30min',
+    updatedAt: '2026-12-20T09:00:00.000Z',
+  });
+  const created = await store.createAndClearDraft(input({ text: 'Saved atomically' }));
+  assert.equal(store.draft(), null);
+  assert.equal(store.notes().length, 1);
+  assert.equal(changes, 1);
+  assert.equal(saveCount, 2);
+
+  await store.updateAndComplete(created.id, input({ text: 'Updated and done' }));
+  assert.equal(store.get(created.id)?.text, 'Updated and done');
+  assert.ok(store.get(created.id)?.completedAt);
+  assert.equal(changes, 2);
+  assert.equal(saveCount, 3);
+
+  shouldFail = true;
+  await assert.rejects(() => store.create(input({ text: 'Will fail to write' })), /disk full/);
+  assert.equal(store.notes().length, 1);
+  assert.equal(changes, 2);
+});
+
+test('reloadIfChanged picks up external writes to notes.json and ignores self-writes', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const storeA = testStore(file, { newId: () => 'from-a' });
+    const storeB = testStore(file, { newId: () => 'from-b' });
+    await storeA.load();
+    await storeB.load();
+    let reloaded = 0;
+    storeA.onDidChange(() => {
+      reloaded += 1;
+    });
+
+    await storeA.create(input({ text: 'Note from window A' }));
+    assert.equal(await storeA.reloadIfChanged(), false);
+    assert.equal(reloaded, 1);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await storeB.create(input({ text: 'Note from window B' }));
+    assert.equal(await storeA.reloadIfChanged(), true);
+    assert.equal(reloaded, 2);
+    assert.equal(storeA.get('from-b')?.text, 'Note from window B');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('migrateDocument warns when opening a newer schema version', () => {
+  const migrated = migrateDocument({ version: 2, notes: [] });
+  assert.equal(migrated.document.version, 1);
+  assert.match(migrated.warning ?? '', /newer schema version \(2\)/);
 });
 
 function sequentialIds(): () => string {

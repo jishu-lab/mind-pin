@@ -1,5 +1,5 @@
 import { INTERVALS, PRIORITIES } from '../constants';
-import type { SidebarModel } from '../store/grouping';
+import type { SidebarModel } from './sidebar/grouping';
 import type { IntervalId, Priority, ScopeFilter, SortMode } from '../types';
 
 export interface QuickNoteScopeOption {
@@ -22,6 +22,7 @@ export interface DraftPayload {
 export interface QuickNoteState {
   revision: number;
   editing: boolean;
+  editingId: string | null;
   completed: boolean;
   text: string;
   scope: string;
@@ -39,6 +40,10 @@ export interface QuickNoteState {
   saveHint: string;
 }
 
+export interface QuickNotePersistedState {
+  editingId: string | null;
+}
+
 export type QuickNoteToHost =
   | { type: 'ready' }
   | { type: 'save'; draft: DraftPayload }
@@ -46,6 +51,10 @@ export type QuickNoteToHost =
   | { type: 'draft'; draft: DraftPayload }
   | { type: 'markDone'; draft: DraftPayload }
   | { type: 'reopen'; draft: DraftPayload };
+
+export type HostToQuickNote =
+  | { type: 'state'; state: QuickNoteState }
+  | { type: 'invalid'; message: string };
 
 export interface SidebarViewState {
   model: SidebarModel;
@@ -67,8 +76,40 @@ export type SidebarToHost =
   | { type: 'move'; id: string; scope: string }
   | { type: 'priority'; id: string; priority: Priority };
 
+export type HostToSidebar = { type: 'state'; state: SidebarViewState };
+
 const PRIORITY_SET = new Set<string>(PRIORITIES);
 const INTERVAL_SET = new Set<string>(INTERVALS.map((item) => item.id));
+
+export function parseHostToQuickNote(value: unknown): HostToQuickNote | null {
+  const message = record(value);
+  if (!message || typeof message.type !== 'string') {
+    return null;
+  }
+  if (message.type === 'invalid' && typeof message.message === 'string') {
+    return { type: 'invalid', message: message.message };
+  }
+  if (message.type === 'state' && record(message.state)) {
+    return { type: 'state', state: message.state as unknown as QuickNoteState };
+  }
+  return null;
+}
+
+export function parseHostToSidebar(value: unknown): HostToSidebar | null {
+  const message = record(value);
+  if (!message || message.type !== 'state' || !record(message.state)) {
+    return null;
+  }
+  return { type: 'state', state: message.state as unknown as SidebarViewState };
+}
+
+export function parseQuickNotePersistedState(value: unknown): QuickNotePersistedState {
+  const state = record(value);
+  if (state && typeof state.editingId === 'string' && state.editingId.length > 0) {
+    return { editingId: state.editingId };
+  }
+  return { editingId: null };
+}
 
 export function parseQuickNoteMessage(value: unknown): QuickNoteToHost | null {
   const message = record(value);

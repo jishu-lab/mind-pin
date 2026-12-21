@@ -1,4 +1,5 @@
 import type { NoteInput } from '../../types';
+import { NoteNotFoundError, NoteValidationError } from '../../util/errors';
 import { draftFromInput, type NoteStore } from '../../store/note-store';
 import type { DraftPayload, QuickNoteToHost } from '../messages';
 
@@ -37,24 +38,27 @@ export async function applyQuickNoteMessage(
       if (editingId && store.get(editingId)) {
         await store.update(editingId, input);
       } else {
-        await store.create(input);
-        await store.clearDraft();
+        await store.createAndClearDraft(input);
       }
       return { status: 'closed', flash: 'Note saved' };
     }
     if (!editingId || !store.get(editingId)) {
       return { status: 'ignored' };
     }
-    await store.update(editingId, input);
     if (message.type === 'markDone') {
-      await store.complete(editingId);
+      await store.updateAndComplete(editingId, input);
       return { status: 'closed', flash: 'Note completed' };
     }
-    await store.reopen(editingId);
+    await store.updateAndReopen(editingId, input);
     return { status: 'closed', flash: 'Note reopened' };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'PingNotes could not save that note.';
-    return { status: 'invalid', message: detail };
+    if (error instanceof NoteNotFoundError) {
+      return { status: 'ignored' };
+    }
+    if (error instanceof NoteValidationError || error instanceof Error) {
+      return { status: 'invalid', message: error.message };
+    }
+    return { status: 'invalid', message: 'PingNotes could not save that note.' };
   }
 }
 

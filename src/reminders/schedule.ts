@@ -23,13 +23,14 @@ export function advanceReminder(note: Note, now: Date): Note {
   if (note.reminder.kind === 'once') {
     return { ...note, reminder: null, snoozedUntil: null, updatedAt };
   }
-  const minutes = note.reminder.everyMinutes ?? 30;
+  const minutes = note.reminder.everyMinutes;
   return {
     ...note,
     snoozedUntil: null,
     updatedAt,
     reminder: {
-      ...note.reminder,
+      kind: 'every',
+      everyMinutes: minutes,
       nextAt: new Date(now.getTime() + minutes * 60_000).toISOString(),
     },
   };

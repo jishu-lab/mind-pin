@@ -1,9 +1,15 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { PingNotesConfig } from '../../config';
+import { VIEWS } from '../../constants';
+import { noopLogger, runSafely, type Logger } from '../../util/logger';
 import { createNonce } from '../../util/nonce';
 import type { NoteStore } from '../../store/note-store';
-import { parseQuickNoteMessage } from '../messages';
+import {
+  parseQuickNoteMessage,
+  parseQuickNotePersistedState,
+  type HostToQuickNote,
+} from '../messages';
 import { applyQuickNoteMessage } from './actions';
 import { renderQuickNoteHtml } from './document';
 import { buildQuickNoteState } from './state';
@@ -20,7 +26,6 @@ export class QuickNotePanel implements vscode.Disposable {
   private anchor: EditorAnchor | undefined;
   private revision = 0;
   private panelSubscriptions: vscode.Disposable[] = [];
-  private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -28,11 +33,15 @@ export class QuickNotePanel implements vscode.Disposable {
     private readonly currentBranch: () => string,
     private readonly config: () => PingNotesConfig,
     private readonly flash: (message: string) => void,
+    private readonly logger: Logger = noopLogger,
   ) {}
 
   register(): vscode.Disposable {
-    return vscode.window.registerWebviewPanelSerializer('pingnotes.quickNote', {
-      deserializeWebviewPanel: async (panel) => {
+    return vscode.window.registerWebviewPanelSerializer(VIEWS.quickNotePanel, {
+      deserializeWebviewPanel: async (panel, persisted) => {
+        const restored = parseQuickNotePersistedState(persisted);
+        this.editingId = restored.editingId && this.store.get(restored.editingId) ? restored.editingId : undefined;
+        this.revision += 1;
         this.attach(panel);
       },
     });
@@ -46,7 +55,7 @@ export class QuickNotePanel implements vscode.Disposable {
     this.revision += 1;
     if (!this.panel) {
       this.captureAnchor();
-      const panel = vscode.window.createWebviewPanel('pingnotes.quickNote', 'Quick Note', vscode.ViewColumn.Active, {
+      const panel = vscode.window.createWebviewPanel(VIEWS.quickNotePanel, 'Quick Note', vscode.ViewColumn.Active, {
         enableScripts: true,
         retainContextWhenHidden: true,
         localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
@@ -60,12 +69,15 @@ export class QuickNotePanel implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposePanelSubscriptions();
     this.panel?.dispose();
-    this.panelSubscriptions.forEach((item) => item.dispose());
-    this.disposables.forEach((item) => item.dispose());
+    this.panel = undefined;
+    this.editingId = undefined;
+    this.anchor = undefined;
   }
 
   private attach(panel: vscode.WebviewPanel): void {
+    this.disposePanelSubscriptions();
     this.panel = panel;
     const webview = panel.webview;
     webview.options = {
@@ -73,16 +85,22 @@ export class QuickNotePanel implements vscode.Disposable {
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
     };
     webview.html = this.html(webview);
-    this.panelSubscriptions.forEach((item) => item.dispose());
     this.panelSubscriptions = [
       webview.onDidReceiveMessage((message) => {
-        void this.onMessage(message);
+        runSafely(this.logger, 'QuickNotePanel.onMessage', () => this.onMessage(message));
       }),
       panel.onDidDispose(() => {
+        this.disposePanelSubscriptions();
         this.panel = undefined;
+        this.editingId = undefined;
         this.restoreAnchor();
       }),
     ];
+  }
+
+  private disposePanelSubscriptions(): void {
+    this.panelSubscriptions.forEach((item) => item.dispose());
+    this.panelSubscriptions = [];
   }
 
   private html(webview: vscode.Webview): string {
@@ -113,8 +131,12 @@ export class QuickNotePanel implements vscode.Disposable {
     });
   }
 
+  private post(message: HostToQuickNote): void {
+    void this.panel?.webview.postMessage(message);
+  }
+
   private postState(): void {
-    this.panel?.webview.postMessage({ type: 'state', state: this.state() });
+    this.post({ type: 'state', state: this.state() });
   }
 
   private async onMessage(message: unknown): Promise<void> {
@@ -128,7 +150,7 @@ export class QuickNotePanel implements vscode.Disposable {
     }
     const result = await applyQuickNoteMessage(this.store, this.editingId, parsed);
     if (result.status === 'invalid') {
-      this.panel?.webview.postMessage({ type: 'invalid', message: result.message });
+      this.post({ type: 'invalid', message: result.message });
       return;
     }
     if (result.status === 'closed') {
@@ -154,6 +176,7 @@ export class QuickNotePanel implements vscode.Disposable {
 
   private restoreAnchor(): void {
     const anchor = this.anchor;
+    this.anchor = undefined;
     if (!anchor) {
       return;
     }
