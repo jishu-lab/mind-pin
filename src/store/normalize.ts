@@ -10,11 +10,12 @@ export function emptyDocument(): NoteDocument {
 export interface DocumentMigrationResult {
   document: NoteDocument;
   warning?: string;
+  unsupportedVersion?: number;
 }
 
 /**
  * Dispatch schema migrations before normalizing fields.
- * Unknown future versions are preserved safely via best-effort normalization with a warning.
+ * Unknown future versions are normalized for read-only display and flagged so writes are blocked.
  */
 export function migrateDocument(raw: unknown): DocumentMigrationResult {
   if (!raw || typeof raw !== 'object') {
@@ -22,10 +23,11 @@ export function migrateDocument(raw: unknown): DocumentMigrationResult {
   }
   const source = raw as { version?: unknown };
   const version = source.version;
-  if (typeof version === 'number' && version > DOCUMENT_VERSION) {
+  if (typeof version === 'number' && Number.isFinite(version) && version > DOCUMENT_VERSION) {
     return {
       document: normalizeDocument(raw),
-      warning: `PingNotes opened notes.json saved by a newer schema version (${version}). Some fields may not be supported.`,
+      warning: `PingNotes opened notes.json saved by a newer schema version (${version}). Notes are read-only so newer data is not overwritten; update PingNotes to save changes.`,
+      unsupportedVersion: version,
     };
   }
   return { document: normalizeDocument(raw) };

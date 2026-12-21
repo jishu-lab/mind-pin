@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { STORAGE_KEYS } from '../../constants';
 import type { NoteStore } from '../../store/note-store';
-import { NoteNotFoundError } from '../../util/errors';
+import { NoteNotFoundError, NoteStoreReadOnlyError } from '../../util/errors';
 import { noopLogger, runSafely, type Logger } from '../../util/logger';
 import { createNonce } from '../../util/nonce';
 import { parseSidebarMessage, type HostToSidebar, type SidebarViewState } from '../messages';
@@ -131,8 +131,39 @@ export class NotesSidebarProvider implements vscode.WebviewViewProvider, vscode.
         this.refresh();
         return;
       }
+      if (error instanceof NoteStoreReadOnlyError) {
+        this.notifyReadOnly(error);
+        return;
+      }
       throw error;
     }
+  }
+
+  private notifyReadOnly(error: NoteStoreReadOnlyError): void {
+    if (error.reason === 'load-failed') {
+      void vscode.window.showErrorMessage(error.message, 'Retry Load').then((choice) => {
+        if (choice !== 'Retry Load') {
+          return;
+        }
+        runSafely(this.logger, 'NotesSidebarProvider.reload', async () => {
+          try {
+            await this.store.reload();
+            if (this.store.loadWarning) {
+              void vscode.window.showWarningMessage(this.store.loadWarning);
+            } else {
+              this.flash('Notes reloaded');
+            }
+          } catch (reloadError) {
+            this.logger.error('Failed to reload notes.json', reloadError);
+            void vscode.window.showErrorMessage(
+              this.store.readOnlyMessage ?? 'PingNotes still could not read notes.json.',
+            );
+          }
+        });
+      });
+      return;
+    }
+    void vscode.window.showErrorMessage(error.message);
   }
 
   private updateBadge(): void {

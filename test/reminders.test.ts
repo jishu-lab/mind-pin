@@ -297,55 +297,49 @@ test('resolving HEAD during startup is not a branch switch', async () => {
   }
 });
 
-test('bundled toast grouping policy presents multiple notes in one toast and respects dispose', async () => {
+test('disposing while a toast is open prevents post-close ticks from firing again', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     let now = new Date('2026-12-18T18:00:00.000Z');
-    let id = 0;
     const store = new NoteStore(path.join(dir, 'notes.json'), {
       now: () => now,
-      newId: () => `bundle-${++id}`,
+      newId: () => 'dispose-1',
     });
     await store.load();
-    await store.create(sample({ text: 'First bundled note', priority: 'high' }));
-    await store.create(sample({ text: 'Second bundled note', priority: 'medium' }));
+    await store.create(sample({ text: 'Note open during dispose', priority: 'high' }));
     now = new Date('2026-12-18T19:30:00.000Z');
 
     const shown: Array<{ noteIds: string[] }> = [];
     let releaseToast: (() => void) | undefined;
-    const controller = new ReminderController(
-      {
-        now: () => now,
-        config: () => ({ ...DEFAULT_CONFIG }),
-        openNotes: () => store.openNotes(),
-        advanceDue: (ids, at) => store.advanceDue(ids, at),
-        snooze: (ids, minutes, at) => store.snooze(ids, minutes, at),
-        complete: async (noteId) => {
-          await store.complete(noteId);
-        },
-        showToast: async (model) => {
-          shown.push({ noteIds: model.noteIds });
-          await new Promise<void>((resolve) => {
-            releaseToast = resolve;
-          });
-          return undefined;
-        },
-        focusNotes() {
-          return undefined;
-        },
-        openNote() {
-          return undefined;
-        },
+    const controller = new ReminderController({
+      now: () => now,
+      config: () => ({ ...DEFAULT_CONFIG }),
+      openNotes: () => store.openNotes(),
+      advanceDue: (ids, at) => store.advanceDue(ids, at),
+      snooze: (ids, minutes, at) => store.snooze(ids, minutes, at),
+      complete: async (noteId) => {
+        await store.complete(noteId);
       },
-      { toastGrouping: 'bundled' },
-    );
+      showToast: async (model) => {
+        shown.push({ noteIds: model.noteIds });
+        await new Promise<void>((resolve) => {
+          releaseToast = resolve;
+        });
+        return undefined;
+      },
+      focusNotes() {
+        return undefined;
+      },
+      openNote() {
+        return undefined;
+      },
+    });
 
     const pending = controller.onWorkspaceOpen();
     for (let i = 0; i < 50 && !releaseToast; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
     assert.equal(shown.length, 1);
-    assert.equal(shown[0]?.noteIds.length, 2);
 
     // Disposing while a toast is open prevents post-close ticks from firing again.
     now = new Date('2026-12-18T21:00:00.000Z');

@@ -1,12 +1,12 @@
 import type { NoteInput } from '../../types';
-import { NoteNotFoundError, NoteValidationError } from '../../util/errors';
+import { NoteNotFoundError, NoteStoreReadOnlyError, NoteValidationError } from '../../util/errors';
 import { draftFromInput, type NoteStore } from '../../store/note-store';
 import type { DraftPayload, QuickNoteToHost } from '../messages';
 
 export type QuickNoteActionResult =
   | { status: 'ignored' }
   | { status: 'drafted' }
-  | { status: 'closed'; flash?: string }
+  | { status: 'closed'; flash?: string; warning?: string }
   | { status: 'invalid'; message: string };
 
 export async function applyQuickNoteMessage(
@@ -20,14 +20,27 @@ export async function applyQuickNoteMessage(
   }
   if (message.type === 'draft') {
     if (!editingId) {
-      await store.setDraft(draftFromInput(toInput(message.draft), now));
-      return { status: 'drafted' };
+      try {
+        await store.setDraft(draftFromInput(toInput(message.draft), now));
+        return { status: 'drafted' };
+      } catch (error) {
+        if (error instanceof NoteStoreReadOnlyError) {
+          return { status: 'ignored' };
+        }
+        throw error;
+      }
     }
     return { status: 'ignored' };
   }
   if (message.type === 'cancel') {
     if (!editingId) {
-      await store.setDraft(draftFromInput(toInput(message.draft), now));
+      try {
+        await store.setDraft(draftFromInput(toInput(message.draft), now));
+      } catch (error) {
+        if (!(error instanceof NoteStoreReadOnlyError)) {
+          throw error;
+        }
+      }
     }
     return { status: 'closed' };
   }
@@ -35,14 +48,14 @@ export async function applyQuickNoteMessage(
   const input = toInput(message.draft);
   try {
     if (message.type === 'save') {
-      if (editingId && store.get(editingId)) {
+      if (editingId) {
         await store.update(editingId, input);
       } else {
         await store.createAndClearDraft(input);
       }
       return { status: 'closed', flash: 'Note saved' };
     }
-    if (!editingId || !store.get(editingId)) {
+    if (!editingId) {
       return { status: 'ignored' };
     }
     if (message.type === 'markDone') {
@@ -53,7 +66,10 @@ export async function applyQuickNoteMessage(
     return { status: 'closed', flash: 'Note reopened' };
   } catch (error) {
     if (error instanceof NoteNotFoundError) {
-      return { status: 'ignored' };
+      return {
+        status: 'closed',
+        warning: 'This note was deleted elsewhere and could not be updated.',
+      };
     }
     if (error instanceof NoteValidationError || error instanceof Error) {
       return { status: 'invalid', message: error.message };

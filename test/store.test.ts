@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { UNCLASSIFIED } from '../src/constants';
 import { migrateDocument } from '../src/store/normalize';
 import { NoteStore } from '../src/store/note-store';
 import type { NoteDocumentStorage } from '../src/store/storage';
+import type { NoteDocument } from '../src/types';
+import { NoteStoreReadOnlyError } from '../src/util/errors';
 import { buildSidebar } from '../src/views/sidebar/grouping';
 import { legacyNotesFilePath, migrateLegacyNotesFile, notesFilePath } from '../src/store/paths';
 import { input, tempDir, testStore } from './helpers';
@@ -433,10 +435,207 @@ test('reloadIfChanged picks up external writes to notes.json and ignores self-wr
   }
 });
 
-test('migrateDocument warns when opening a newer schema version', () => {
+test('migrateDocument warns and flags unsupportedVersion when opening a newer schema version', () => {
   const migrated = migrateDocument({ version: 2, notes: [] });
   assert.equal(migrated.document.version, 1);
+  assert.equal(migrated.unsupportedVersion, 2);
   assert.match(migrated.warning ?? '', /newer schema version \(2\)/);
+});
+
+test('failed load enters read-only mode and refuses mutations until reload succeeds', async () => {
+  let failLoad = true;
+  let saveCount = 0;
+  let persisted: NoteDocument = {
+    version: 1,
+    notes: [
+      {
+        id: 'existing-1',
+        text: 'Do not overwrite me',
+        scope: 'main',
+        priority: 'high',
+        reminder: null,
+        createdAt: '2026-12-20T09:00:00.000Z',
+        updatedAt: '2026-12-20T09:00:00.000Z',
+        completedAt: null,
+        snoozedUntil: null,
+      },
+    ],
+  };
+  const storage: NoteDocumentStorage = {
+    async load() {
+      if (failLoad) {
+        const err = new Error('file locked') as NodeJS.ErrnoException;
+        err.code = 'EBUSY';
+        throw err;
+      }
+      return { document: structuredClone(persisted), mtimeMs: 100 };
+    },
+    async save(document) {
+      saveCount += 1;
+      persisted = structuredClone(document);
+      return { mtimeMs: 200 };
+    },
+  };
+  const store = new NoteStore(storage, { newId: () => 'new-1' });
+  let changes = 0;
+  store.onDidChange(() => {
+    changes += 1;
+  });
+
+  await assert.rejects(() => store.load(), /file locked/);
+  assert.equal(store.isReadOnly, true);
+  assert.equal(store.readOnlyReason, 'load-failed');
+  assert.match(store.loadWarning ?? '', /could not read notes\.json/);
+
+  await assert.rejects(() => store.create(input({ text: 'Blocked create' })), NoteStoreReadOnlyError);
+  await assert.rejects(
+    () =>
+      store.setDraft({
+        text: 'Blocked draft',
+        scope: 'main',
+        priority: 'none',
+        remind: false,
+        interval: '30min',
+        updatedAt: '2026-12-20T09:05:00.000Z',
+      }),
+    NoteStoreReadOnlyError,
+  );
+  assert.equal(saveCount, 0);
+  assert.equal(persisted.notes.length, 1);
+  assert.equal(persisted.notes[0]?.id, 'existing-1');
+
+  failLoad = false;
+  await store.reload();
+  assert.equal(store.isReadOnly, false);
+  assert.equal(store.readOnlyReason, undefined);
+  assert.equal(store.get('existing-1')?.text, 'Do not overwrite me');
+  assert.equal(changes, 1);
+
+  await store.create(input({ text: 'Now writable' }));
+  assert.equal(saveCount, 1);
+  assert.equal(persisted.notes.length, 2);
+  assert.equal(persisted.notes.some((note) => note.id === 'existing-1'), true);
+});
+
+test('newer schema version keeps store read-only and never downgrades notes.json', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const rawFuture = JSON.stringify(
+      {
+        version: 2,
+        futureFlag: true,
+        notes: [
+          {
+            id: 'v2-note',
+            text: 'Created by newer PingNotes',
+            scope: 'main',
+            priority: 'high',
+            reminder: null,
+            createdAt: '2026-12-20T09:00:00.000Z',
+            updatedAt: '2026-12-20T09:00:00.000Z',
+            completedAt: null,
+            snoozedUntil: null,
+            futureMetadata: { keep: 'intact' },
+          },
+        ],
+      },
+      null,
+      2,
+    );
+    await writeFile(file, rawFuture, 'utf8');
+
+    const store = testStore(file, { newId: () => 'blocked' });
+    await store.load();
+    assert.equal(store.isReadOnly, true);
+    assert.equal(store.readOnlyReason, 'unsupported-schema');
+    assert.match(store.loadWarning ?? '', /newer schema version \(2\)/);
+    assert.equal(store.get('v2-note')?.text, 'Created by newer PingNotes');
+
+    await assert.rejects(() => store.create(input({ text: 'Should not write' })), NoteStoreReadOnlyError);
+    await assert.rejects(() => store.complete('v2-note'), NoteStoreReadOnlyError);
+    await assert.rejects(
+      () =>
+        store.setDraft({
+          text: 'Should not autosave',
+          scope: 'main',
+          priority: 'none',
+          remind: false,
+          interval: '30min',
+          updatedAt: '2026-12-20T09:05:00.000Z',
+        }),
+      NoteStoreReadOnlyError,
+    );
+
+    assert.equal(await readFile(file, 'utf8'), rawFuture);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('mutate and setDraft reload external writes before saving so two windows do not overwrite each other', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const storeA = testStore(file, { newId: () => 'from-a' });
+    const storeB = testStore(file, { newId: () => 'from-b' });
+    await storeA.load();
+    await storeB.load();
+
+    await storeA.create(input({ text: 'Note from window A' }));
+    const future = new Date(Date.now() + 2_000);
+    await utimes(file, future, future);
+
+    // storeB writes without having called reloadIfChanged first.
+    await storeB.create(input({ text: 'Note from window B' }));
+    assert.equal(storeB.get('from-a')?.text, 'Note from window A');
+    assert.equal(storeB.get('from-b')?.text, 'Note from window B');
+
+    const later = new Date(Date.now() + 4_000);
+    await utimes(file, later, later);
+    await storeA.setDraft({
+      text: 'Draft from window A',
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: false,
+      interval: '30min',
+      updatedAt: '2026-12-20T09:10:00.000Z',
+    });
+
+    const verified = testStore(file);
+    await verified.load();
+    assert.equal(verified.get('from-a')?.text, 'Note from window A');
+    assert.equal(verified.get('from-b')?.text, 'Note from window B');
+    assert.equal(verified.draft()?.text, 'Draft from window A');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('reloadIfChanged clears in-memory state when notes.json is deleted externally', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const store = testStore(file, { newId: () => 'to-delete' });
+    await store.load();
+    await store.create(input({ text: 'Will vanish externally' }));
+    assert.equal(store.notes().length, 1);
+
+    let changes = 0;
+    store.onDidChange(() => {
+      changes += 1;
+    });
+
+    await rm(file);
+    assert.equal(await store.reloadIfChanged(), true);
+    assert.equal(store.notes().length, 0);
+    assert.equal(changes, 1);
+
+    assert.equal(await store.reloadIfChanged(), false);
+    assert.equal(changes, 1);
+  } finally {
+    await cleanup();
+  }
 });
 
 function sequentialIds(): () => string {

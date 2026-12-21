@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { dueNotes } from '../src/reminders/schedule';
@@ -95,6 +96,84 @@ test('mark done and reopen reject a blank note body', async () => {
     assert.equal(blank.status, 'invalid');
     assert.equal(store.get(created.id)?.completedAt, null);
     assert.equal(store.get(created.id)?.text, 'Confirm cart total rounding');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('saving, completing, or reopening a note deleted elsewhere closes with a warning', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    const storeA = testStore(file, { newId: () => 'note-gone' });
+    const storeB = testStore(file);
+    await storeA.load();
+    await storeB.load();
+
+    const created = await storeA.create(input({ text: 'Original note' }));
+    await storeB.reload();
+    await storeB.remove(created.id);
+    const future = new Date(Date.now() + 2_000);
+    await utimes(file, future, future);
+
+    let changes = 0;
+    storeA.onDidChange(() => {
+      changes += 1;
+    });
+
+    const saveResult = await applyQuickNoteMessage(storeA, created.id, {
+      type: 'save',
+      draft: draftFrom('Edited after external delete'),
+    });
+    assert.equal(saveResult.status, 'closed');
+    assert.match(saveResult.warning ?? '', /deleted elsewhere/i);
+    assert.equal(storeA.notes().length, 0);
+    assert.equal(changes, 1);
+
+    const markDoneResult = await applyQuickNoteMessage(storeA, created.id, {
+      type: 'markDone',
+      draft: draftFrom('Complete missing note'),
+    });
+    assert.equal(markDoneResult.status, 'closed');
+    assert.match(markDoneResult.warning ?? '', /deleted elsewhere/i);
+
+    const reopenResult = await applyQuickNoteMessage(storeA, created.id, {
+      type: 'reopen',
+      draft: draftFrom('Reopen missing note'),
+    });
+    assert.equal(reopenResult.status, 'closed');
+    assert.match(reopenResult.warning ?? '', /deleted elsewhere/i);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('quick note modal stays responsive and reports error when store is read-only', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const file = path.join(dir, 'notes.json');
+    await writeFile(file, JSON.stringify({ version: 2, notes: [] }), 'utf8');
+    const store = testStore(file);
+    await store.load();
+
+    const draftResult = await applyQuickNoteMessage(store, undefined, {
+      type: 'draft',
+      draft: draftFrom('Unsaved draft'),
+    });
+    assert.equal(draftResult.status, 'ignored');
+
+    const cancelResult = await applyQuickNoteMessage(store, undefined, {
+      type: 'cancel',
+      draft: draftFrom('Unsaved draft'),
+    });
+    assert.equal(cancelResult.status, 'closed');
+
+    const saveResult = await applyQuickNoteMessage(store, undefined, {
+      type: 'save',
+      draft: draftFrom('Blocked save'),
+    });
+    assert.equal(saveResult.status, 'invalid');
+    assert.match(saveResult.message, /newer schema version \(2\)/);
   } finally {
     await cleanup();
   }

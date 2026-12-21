@@ -34,6 +34,7 @@ export class QuickNotePanel implements vscode.Disposable {
     private readonly config: () => PingNotesConfig,
     private readonly flash: (message: string) => void,
     private readonly logger: Logger = noopLogger,
+    private readonly onRefresh: () => void = () => undefined,
   ) {}
 
   register(): vscode.Disposable {
@@ -156,6 +157,10 @@ export class QuickNotePanel implements vscode.Disposable {
     if (result.status === 'closed') {
       if (result.flash) {
         this.flash(result.flash);
+      }
+      if (result.warning) {
+        this.onRefresh();
+        void vscode.window.showWarningMessage(result.warning);
       }
       this.panel?.dispose();
     }

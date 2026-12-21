@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { IntervalId, Note, NoteDocument, NoteDraft, NoteInput, Priority } from '../types';
-import { NoteNotFoundError, NoteValidationError } from '../util/errors';
+import {
+  NoteNotFoundError,
+  NoteStoreReadOnlyError,
+  NoteValidationError,
+  type StoreReadOnlyReason,
+} from '../util/errors';
 import { normalizePriority, normalizeScope, normalizeTag, normalizeText } from '../util/text';
 import { validateNoteInput } from '../util/validation';
 import {
@@ -12,17 +17,21 @@ import {
 } from '../reminders/interval';
 import { advanceReminder, snoozeReminder } from '../reminders/schedule';
 import { emptyDocument } from './normalize';
-import { JsonFileNoteStorage, type NoteDocumentStorage } from './storage';
+import { JsonFileNoteStorage, type NoteDocumentStorage, type NoteStorageLoadResult } from './storage';
 
 export interface StoreOptions {
   now?: () => Date;
   newId?: () => string;
 }
 
+const LOAD_FAILED_MESSAGE =
+  'PingNotes could not read notes.json, so saving is disabled to prevent overwriting your notes. Reload once the file is readable.';
+
 export class NoteStore {
   private readonly storage: NoteDocumentStorage;
   private document: NoteDocument = emptyDocument();
   private lastMtimeMs: number | undefined;
+  private readOnlyState: { reason: StoreReadOnlyReason; message: string } | undefined;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
   loadWarning: string | undefined;
@@ -35,6 +44,18 @@ export class NoteStore {
       typeof filePathOrStorage === 'string' ? new JsonFileNoteStorage(filePathOrStorage) : filePathOrStorage;
   }
 
+  get isReadOnly(): boolean {
+    return this.readOnlyState !== undefined;
+  }
+
+  get readOnlyReason(): StoreReadOnlyReason | undefined {
+    return this.readOnlyState?.reason;
+  }
+
+  get readOnlyMessage(): string | undefined {
+    return this.readOnlyState?.message;
+  }
+
   onDidChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -42,20 +63,27 @@ export class NoteStore {
 
   load(): Promise<void> {
     return this.enqueue(async () => {
-      const loaded = await this.storage.load();
-      this.document = loaded.document;
-      this.loadWarning = loaded.warning;
-      this.lastMtimeMs = loaded.mtimeMs;
+      try {
+        const loaded = await this.storage.load();
+        this.applyLoaded(loaded);
+      } catch (error) {
+        this.markLoadFailed();
+        throw error;
+      }
     });
   }
 
   reload(): Promise<void> {
     return this.enqueue(async () => {
-      const loaded = await this.storage.load();
-      this.document = loaded.document;
-      this.loadWarning = loaded.warning;
-      this.lastMtimeMs = loaded.mtimeMs;
-      this.emit();
+      try {
+        const loaded = await this.storage.load();
+        this.applyLoaded(loaded);
+        this.emit();
+      } catch (error) {
+        this.markLoadFailed();
+        this.emit();
+        throw error;
+      }
     });
   }
 
@@ -64,16 +92,20 @@ export class NoteStore {
       if (!this.storage.statMtimeMs) {
         return false;
       }
-      const mtimeMs = await this.storage.statMtimeMs();
-      if (mtimeMs === undefined || mtimeMs === this.lastMtimeMs) {
-        return false;
+      try {
+        const mtimeMs = await this.storage.statMtimeMs();
+        if (this.readOnlyState?.reason !== 'load-failed' && mtimeMs === this.lastMtimeMs) {
+          return false;
+        }
+        const loaded = await this.storage.load();
+        this.applyLoaded(loaded);
+        this.emit();
+        return true;
+      } catch (error) {
+        this.markLoadFailed();
+        this.emit();
+        throw error;
       }
-      const loaded = await this.storage.load();
-      this.document = loaded.document;
-      this.loadWarning = loaded.warning;
-      this.lastMtimeMs = loaded.mtimeMs;
-      this.emit();
-      return true;
     });
   }
 
@@ -256,6 +288,7 @@ export class NoteStore {
 
   setDraft(draft: NoteDraft | null): Promise<void> {
     return this.enqueue(async () => {
+      const reloaded = await this.syncBeforeWrite();
       const nextDoc = structuredClone(this.document);
       if (draft && draft.text.trim()) {
         nextDoc.draft = {
@@ -281,9 +314,19 @@ export class NoteStore {
       } else {
         nextDoc.draft = null;
       }
-      const saved = await this.storage.save(nextDoc);
-      this.document = nextDoc;
-      this.lastMtimeMs = saved.mtimeMs;
+      try {
+        const saved = await this.storage.save(nextDoc);
+        this.document = nextDoc;
+        this.lastMtimeMs = saved.mtimeMs;
+      } catch (error) {
+        if (reloaded) {
+          this.emit();
+        }
+        throw error;
+      }
+      if (reloaded) {
+        this.emit();
+      }
     });
   }
 
@@ -339,14 +382,81 @@ export class NoteStore {
 
   private mutate<T>(work: (doc: NoteDocument, now: Date) => T, now = this.now()): Promise<T> {
     return this.enqueue(async () => {
+      const reloaded = await this.syncBeforeWrite();
       const nextDoc = structuredClone(this.document);
-      const result = work(nextDoc, now);
-      const saved = await this.storage.save(nextDoc);
-      this.document = nextDoc;
-      this.lastMtimeMs = saved.mtimeMs;
+      let result: T;
+      try {
+        result = work(nextDoc, now);
+      } catch (error) {
+        if (reloaded) {
+          this.emit();
+        }
+        throw error;
+      }
+      try {
+        const saved = await this.storage.save(nextDoc);
+        this.document = nextDoc;
+        this.lastMtimeMs = saved.mtimeMs;
+      } catch (error) {
+        if (reloaded) {
+          this.emit();
+        }
+        throw error;
+      }
       this.emit();
       return structuredClone(result);
     });
+  }
+
+  private applyLoaded(loaded: NoteStorageLoadResult): void {
+    this.document = loaded.document;
+    this.loadWarning = loaded.warning;
+    this.lastMtimeMs = loaded.mtimeMs;
+    if (loaded.unsupportedVersion !== undefined) {
+      this.readOnlyState = {
+        reason: 'unsupported-schema',
+        message:
+          loaded.warning ??
+          `PingNotes cannot save changes because notes.json uses a newer schema version (${loaded.unsupportedVersion}).`,
+      };
+    } else {
+      this.readOnlyState = undefined;
+    }
+  }
+
+  private markLoadFailed(): void {
+    this.readOnlyState = { reason: 'load-failed', message: LOAD_FAILED_MESSAGE };
+    this.loadWarning = LOAD_FAILED_MESSAGE;
+  }
+
+  private assertWritable(): void {
+    if (this.readOnlyState) {
+      throw new NoteStoreReadOnlyError(this.readOnlyState.message, this.readOnlyState.reason);
+    }
+  }
+
+  private async syncBeforeWrite(): Promise<boolean> {
+    this.assertWritable();
+    if (!this.storage.statMtimeMs) {
+      return false;
+    }
+    const mtimeMs = await this.storage.statMtimeMs();
+    if (mtimeMs === this.lastMtimeMs) {
+      return false;
+    }
+    try {
+      const loaded = await this.storage.load();
+      this.applyLoaded(loaded);
+    } catch (error) {
+      this.markLoadFailed();
+      this.emit();
+      throw error;
+    }
+    if (this.readOnlyState) {
+      this.emit();
+      this.assertWritable();
+    }
+    return true;
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {

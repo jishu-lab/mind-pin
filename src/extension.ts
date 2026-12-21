@@ -34,7 +34,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     startupWarning = store.loadWarning;
   } catch (error) {
     logger.error('Failed to load notes.json', error);
-    startupWarning = 'PingNotes could not read notes.json. Check the PingNotes output channel for details.';
+    startupWarning =
+      store.readOnlyMessage ?? 'PingNotes could not read notes.json. Check the PingNotes output channel for details.';
   }
 
   const configService = new ConfigService();
@@ -47,7 +48,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const flashEmitter = new vscode.EventEmitter<string>();
   const flash = (message: string) => flashEmitter.fire(message);
 
-  const quickNote = new QuickNotePanel(context, store, () => branches.getScope(), config, flash, logger);
+  const quickNote = new QuickNotePanel(
+    context,
+    store,
+    () => branches.getScope(),
+    config,
+    flash,
+    logger,
+    () => sidebar.refresh(),
+  );
   const sidebar = new NotesSidebarProvider(
     context,
     store,
@@ -140,13 +149,46 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reminders.start();
   await branches.start();
 
-  if (startupWarning) {
+  if (store.readOnlyReason === 'load-failed' && startupWarning) {
+    promptRetryLoad(startupWarning, store, flash, logger);
+  } else if (startupWarning) {
     void vscode.window.showWarningMessage(startupWarning);
   }
 }
 
 export function deactivate(): void {
   return undefined;
+}
+
+function promptRetryLoad(
+  message: string,
+  store: NoteStore,
+  flash: (message: string) => void,
+  logger: Logger,
+): void {
+  void vscode.window.showErrorMessage(message, 'Retry Load').then((choice) => {
+    if (choice !== 'Retry Load') {
+      return;
+    }
+    runSafely(logger, 'store.reload', async () => {
+      try {
+        await store.reload();
+        if (store.loadWarning) {
+          void vscode.window.showWarningMessage(store.loadWarning);
+        } else {
+          flash('Notes reloaded');
+        }
+      } catch (error) {
+        logger.error('Failed to reload notes.json', error);
+        promptRetryLoad(
+          store.readOnlyMessage ?? 'PingNotes still could not read notes.json.',
+          store,
+          flash,
+          logger,
+        );
+      }
+    });
+  });
 }
 
 function createOutputLogger(channel: vscode.OutputChannel): Logger {
@@ -174,5 +216,6 @@ function watchNotesFile(notesPath: string, store: NoteStore, logger: Logger): vs
     watcher,
     watcher.onDidChange(reload),
     watcher.onDidCreate(reload),
+    watcher.onDidDelete(reload),
   );
 }

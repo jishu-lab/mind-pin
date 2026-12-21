@@ -10,7 +10,12 @@ import {
   type QuickNoteToHost,
 } from '../messages';
 import { vscodeApi } from '../vscode-api';
-import { intervalOptionsForRemind, resolveVisibleInterval } from './state';
+import {
+  createReminderToggleState,
+  intervalOptionsForRemind,
+  selectIntervalControl,
+  toggleRemindControl,
+} from './state';
 
 const ADD_TAG = '__add__';
 
@@ -38,7 +43,13 @@ function boot(): void {
   const reopenButton = required<HTMLButtonElement>('reopen');
 
   let state = readState();
-  let lastNonDateInterval: IntervalId = '30min';
+  let reminderState = createReminderToggleState({
+    remind: state.remind,
+    interval: state.interval,
+    preferredInterval: state.preferredInterval,
+    remindDate: state.remindDate,
+    remindTime: state.remindTime,
+  });
   let addingTag = false;
   let draftTimer = 0;
 
@@ -52,7 +63,7 @@ function boot(): void {
       priority: priority.value as Priority,
       tag: chosen && chosen !== ADD_TAG ? chosen : null,
       remind: remind.checked,
-      interval: interval.value as IntervalId,
+      interval: reminderState.preferredInterval,
       customMinutes: readMinutes(customMinutes.value),
       remindDate: remindDate.value || null,
       remindTime: remindTime.value || null,
@@ -117,12 +128,18 @@ function boot(): void {
     );
     fillTags(next, next.tag ?? '');
     remind.checked = next.remind;
-    lastNonDateInterval = next.interval !== 'date' ? next.interval : '30min';
-    syncIntervalOptions(next.interval);
+    reminderState = createReminderToggleState({
+      remind: next.remind,
+      interval: next.interval,
+      preferredInterval: next.preferredInterval,
+      remindDate: next.remindDate,
+      remindTime: next.remindTime,
+    });
+    syncIntervalOptions();
     customMinutes.value = String(next.customMinutes);
     remindDate.min = next.todayDate;
-    remindDate.value = next.remindDate;
-    remindTime.value = next.remindTime;
+    remindDate.value = reminderState.remindDate;
+    remindTime.value = reminderState.remindTime;
     syncCustom();
     syncDate();
     saveHint.textContent = next.saveHint;
@@ -192,15 +209,16 @@ function boot(): void {
     }
   });
   remind.addEventListener('change', () => {
-    syncIntervalOptions(interval.value as IntervalId);
+    reminderState = toggleRemindControl(reminderState, remind.checked);
+    syncIntervalOptions();
+    remindDate.value = reminderState.remindDate;
+    remindTime.value = reminderState.remindTime;
     syncCustom();
     syncDate();
     scheduleDraft();
   });
   interval.addEventListener('change', () => {
-    if (interval.value !== 'date') {
-      lastNonDateInterval = interval.value as IntervalId;
-    }
+    reminderState = selectIntervalControl(reminderState, interval.value as IntervalId);
     syncCustom();
     syncDate();
     scheduleDraft();
@@ -212,8 +230,23 @@ function boot(): void {
     }
   });
   customMinutes.addEventListener('input', scheduleDraft);
-  remindDate.addEventListener('change', scheduleDraft);
-  remindTime.addEventListener('change', scheduleDraft);
+  const updatePickedDateTime = () => {
+    reminderState = {
+      ...reminderState,
+      remindDate: remindDate.value,
+      remindTime: remindTime.value,
+    };
+  };
+  remindDate.addEventListener('input', updatePickedDateTime);
+  remindTime.addEventListener('input', updatePickedDateTime);
+  remindDate.addEventListener('change', () => {
+    updatePickedDateTime();
+    scheduleDraft();
+  });
+  remindTime.addEventListener('change', () => {
+    updatePickedDateTime();
+    scheduleDraft();
+  });
   required<HTMLButtonElement>('save').addEventListener('click', () => submit('save'));
   required<HTMLButtonElement>('cancel').addEventListener('click', cancel);
   markDoneButton.addEventListener('click', () => submit('markDone'));
@@ -244,12 +277,11 @@ function boot(): void {
     }
   });
 
-  function syncIntervalOptions(selected: IntervalId): void {
-    const resolved = resolveVisibleInterval(selected, remind.checked, lastNonDateInterval);
+  function syncIntervalOptions(): void {
     fillSelect(
       interval,
-      intervalOptionsForRemind(remind.checked).map((item) => ({ value: item.id, label: item.label })),
-      resolved,
+      intervalOptionsForRemind(reminderState.remind).map((item) => ({ value: item.id, label: item.label })),
+      reminderState.visibleInterval,
     );
   }
 

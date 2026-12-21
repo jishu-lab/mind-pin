@@ -3,12 +3,13 @@ import type { PingNotesConfig } from '../config';
 import type { Note } from '../types';
 import { noopLogger, type Logger } from '../util/logger';
 import { ACTION_LABEL, actionFromLabel, toastMessage, type ToastModel } from './bundle';
-import { ReminderController, type ToastGroupingPolicy } from './controller';
+import { ReminderController } from './controller';
 import { clampTimerDelay, nextReminderAt } from './delay';
 import { dueNotes } from './schedule';
 import { toastNotifyOptions, type ToastNotifyOptions } from './severity';
 
 export interface ReminderStorePort {
+  readonly isReadOnly?: boolean;
   openNotes(): Note[];
   advanceDue(ids: readonly string[], now?: Date): Promise<void>;
   snooze(ids: readonly string[], minutes: number, now?: Date): Promise<void>;
@@ -29,7 +30,6 @@ export interface ReminderServiceOptions {
   notify?: (message: string, actions: readonly string[], options: ToastNotifyOptions) => Promise<string | undefined>;
   playSound?: () => void;
   logger?: Logger;
-  toastGrouping?: ToastGroupingPolicy;
 }
 
 const defaultTimers: ReminderTimers = {
@@ -75,22 +75,20 @@ export class ReminderService {
         return undefined;
       });
     this.playSound = options.playSound ?? (() => undefined);
-    this.controller = new ReminderController(
-      {
-        now: () => this.now(),
-        config,
-        openNotes: () => store.openNotes(),
-        advanceDue: (ids, now) => store.advanceDue(ids, now),
-        snooze: (ids, minutes, now) => store.snooze(ids, minutes, now),
-        complete: async (id) => {
-          await store.complete(id);
-        },
-        showToast: (model) => this.showToast(model),
-        focusNotes: () => actions.focusNotes(),
-        openNote: (id) => actions.openNote(id),
+    this.controller = new ReminderController({
+      now: () => this.now(),
+      config,
+      isReadOnly: () => Boolean(store.isReadOnly),
+      openNotes: () => store.openNotes(),
+      advanceDue: (ids, now) => store.advanceDue(ids, now),
+      snooze: (ids, minutes, now) => store.snooze(ids, minutes, now),
+      complete: async (id) => {
+        await store.complete(id);
       },
-      { toastGrouping: options.toastGrouping },
-    );
+      showToast: (model) => this.showToast(model),
+      focusNotes: () => actions.focusNotes(),
+      openNote: (id) => actions.openNote(id),
+    });
   }
 
   /** Delay currently armed for the next reminder, in milliseconds. */
@@ -189,7 +187,7 @@ export class ReminderService {
     if (this.disposed) {
       return;
     }
-    if (!this.config().remindersEnabled) {
+    if (!this.config().remindersEnabled || this.store.isReadOnly) {
       this.clearTimeout();
       return;
     }

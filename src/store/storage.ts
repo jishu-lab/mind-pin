@@ -10,6 +10,7 @@ export interface NoteStorageLoadResult {
   document: NoteDocument;
   warning?: string;
   mtimeMs?: number;
+  unsupportedVersion?: number;
 }
 
 export interface NoteStorageSaveResult {
@@ -30,12 +31,14 @@ export class JsonFileNoteStorage implements NoteDocumentStorage {
 
   async load(): Promise<NoteStorageLoadResult> {
     try {
-      const [raw, info] = await Promise.all([readFile(this.filePath, 'utf8'), stat(this.filePath)]);
+      const info = await stat(this.filePath);
+      const raw = await readFile(this.filePath, 'utf8');
       const migrated = migrateDocument(JSON.parse(raw) as unknown);
       return {
         document: migrated.document,
         warning: migrated.warning,
         mtimeMs: info.mtimeMs,
+        unsupportedVersion: migrated.unsupportedVersion,
       };
     } catch (error) {
       const code = nodeCode(error);

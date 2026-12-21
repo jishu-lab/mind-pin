@@ -76,6 +76,7 @@ export function buildQuickNoteState(input: {
     tag: source.tag,
     remind: source.remind,
     interval: resolveVisibleInterval(source.interval, source.remind, input.defaultInterval),
+    preferredInterval: source.interval,
     customMinutes: source.customMinutes,
     remindDate: source.remindDate,
     remindTime: source.remindTime,
@@ -84,6 +85,58 @@ export function buildQuickNoteState(input: {
     tags: tagOptions(input.notes, source.tag),
     returnFile: input.returnFile,
     saveHint: input.isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
+  };
+}
+
+export interface ReminderToggleState {
+  remind: boolean;
+  visibleInterval: IntervalId;
+  preferredInterval: IntervalId;
+  lastNonDateInterval: IntervalId;
+  remindDate: string;
+  remindTime: string;
+}
+
+export function createReminderToggleState(input: {
+  remind: boolean;
+  interval: IntervalId;
+  preferredInterval?: IntervalId;
+  fallbackInterval?: IntervalId;
+  remindDate: string;
+  remindTime: string;
+}): ReminderToggleState {
+  const preferredInterval = input.preferredInterval ?? input.interval;
+  const fallback =
+    input.fallbackInterval && input.fallbackInterval !== 'date'
+      ? input.fallbackInterval
+      : input.interval !== 'date'
+        ? input.interval
+        : '30min';
+  return {
+    remind: input.remind,
+    visibleInterval: resolveVisibleInterval(preferredInterval, input.remind, fallback),
+    preferredInterval,
+    lastNonDateInterval: fallback,
+    remindDate: input.remindDate,
+    remindTime: input.remindTime,
+  };
+}
+
+export function toggleRemindControl(current: ReminderToggleState, remind: boolean): ReminderToggleState {
+  return {
+    ...current,
+    remind,
+    visibleInterval: resolveVisibleInterval(current.preferredInterval, remind, current.lastNonDateInterval),
+  };
+}
+
+export function selectIntervalControl(current: ReminderToggleState, interval: IntervalId): ReminderToggleState {
+  const lastNonDateInterval = interval !== 'date' ? interval : current.lastNonDateInterval;
+  return {
+    ...current,
+    preferredInterval: interval,
+    lastNonDateInterval,
+    visibleInterval: resolveVisibleInterval(interval, current.remind, lastNonDateInterval),
   };
 }
 

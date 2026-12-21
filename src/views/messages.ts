@@ -30,6 +30,7 @@ export interface QuickNoteState {
   tag: string | null;
   remind: boolean;
   interval: IntervalId;
+  preferredInterval: IntervalId;
   customMinutes: number;
   remindDate: string;
   remindTime: string;

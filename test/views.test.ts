@@ -14,9 +14,12 @@ import { validateNoteInput } from '../src/util/validation';
 import { renderQuickNoteHtml } from '../src/views/quick-note/document';
 import {
   buildQuickNoteState,
+  createReminderToggleState,
   intervalOptionsForRemind,
   quickNoteCompletionControl,
   resolveVisibleInterval,
+  selectIntervalControl,
+  toggleRemindControl,
 } from '../src/views/quick-note/state';
 import { renderSidebarHtml } from '../src/views/sidebar/document';
 import { dueReminderBackground, dueStatusBarPresentation, statusBarPresentation } from '../src/views/status-text';
@@ -280,6 +283,70 @@ test('Pick a date option is hidden when Remind me is unchecked', () => {
   });
   assert.equal(unremindedDraft.remind, false);
   assert.equal(unremindedDraft.interval, '1h');
+  assert.equal(unremindedDraft.preferredInterval, 'date');
+});
+
+test('toggling Remind me off and back on preserves Pick a date and its date/time', () => {
+  const initial = createReminderToggleState({
+    remind: true,
+    interval: 'date',
+    fallbackInterval: '1h',
+    remindDate: '2026-12-28',
+    remindTime: '14:30',
+  });
+  assert.equal(initial.visibleInterval, 'date');
+
+  const unchecked = toggleRemindControl(initial, false);
+  assert.equal(unchecked.remind, false);
+  assert.equal(unchecked.visibleInterval, '1h');
+  assert.equal(unchecked.preferredInterval, 'date');
+  assert.equal(unchecked.remindDate, '2026-12-28');
+  assert.equal(unchecked.remindTime, '14:30');
+
+  const rechecked = toggleRemindControl(unchecked, true);
+  assert.equal(rechecked.remind, true);
+  assert.equal(rechecked.visibleInterval, 'date');
+  assert.equal(rechecked.preferredInterval, 'date');
+  assert.equal(rechecked.remindDate, '2026-12-28');
+  assert.equal(rechecked.remindTime, '14:30');
+
+  const explicitlyChanged = toggleRemindControl(selectIntervalControl(unchecked, '15min'), true);
+  assert.equal(explicitlyChanged.visibleInterval, '15min');
+  assert.equal(explicitlyChanged.preferredInterval, '15min');
+
+  const fromDraft = buildQuickNoteState({
+    revision: 3,
+    note: null,
+    draft: {
+      text: 'Reopened unreminded date draft',
+      scope: 'feat/auth-flow',
+      priority: 'none',
+      remind: false,
+      interval: 'date',
+      remindDate: '2026-12-29',
+      remindTime: '16:45',
+      updatedAt: '2026-12-20T11:00:00.000Z',
+    },
+    currentBranch: 'feat/auth-flow',
+    notes: [],
+    defaultInterval: '1h',
+    defaultCustomMinutes: 10,
+    returnFile: null,
+    isMac: false,
+  });
+  const restored = toggleRemindControl(
+    createReminderToggleState({
+      remind: fromDraft.remind,
+      interval: fromDraft.interval,
+      preferredInterval: fromDraft.preferredInterval,
+      remindDate: fromDraft.remindDate,
+      remindTime: fromDraft.remindTime,
+    }),
+    true,
+  );
+  assert.equal(restored.visibleInterval, 'date');
+  assert.equal(restored.remindDate, '2026-12-29');
+  assert.equal(restored.remindTime, '16:45');
 });
 
 test('sidebar reminder labels format future one-off dates', () => {
