@@ -2,7 +2,7 @@
 
 <p align="center"><img src="media/icon.png" alt="PingNotes icon" width="96"></p>
 
-**Quick notes, tasks, and reminders right inside VS Code.** Write in plain English, tie notes to a Git branch (or keep them general), and get reminders that actually reach you.
+**Quick notes, tasks, and reminders right inside VS Code.** Jot down plain text notes, attach them to a Git branch (or keep them general), and set reminders that actually reach you.
 
 No special syntax (`#`, `!`, etc.). No separate app. No account.
 
@@ -16,7 +16,7 @@ Press `Ctrl+Alt+N` (`Cmd+Alt+N` on Mac), or click **Notes** in the bottom status
 
 ![Quick Note modal](media/screenshots/quick-note.png)
 
-- Type anything in plain English — every other field is optional.
+- Type your note as plain text — every other field is optional.
 - Optionally set a **Priority**, **Tag**, **Scope** (current Git branch or **Unclassified**), and **Reminder** (`1m`–`2h`, `Tomorrow`, custom minutes, or **Pick a date…**).
 - Press `Ctrl+Enter` to save, or `Esc` to close (unfinished text stays saved as a draft).
 
@@ -72,4 +72,4 @@ Open VS Code **Settings** (`Ctrl+,` / `Cmd+,`) and search for **PingNotes**:
 
 ---
 
-MIT License · [jishu-lab](https://github.com/jishu-lab)
+MIT License · [GitHub](https://github.com/jishu-lab/ping-notes) · [jishu-lab](https://github.com/jishu-lab)
